@@ -7,8 +7,27 @@ import java.io.File;
 /**The manager and guardain of all the game's settings
 */
 public class Settings {
+  
+  /**Simple OS detection utility
+  @return The general os that is in use
+  */
+  static String detectOS() {
+    String name = System.getProperty("os.name");
+    name=name.toLowerCase();
+    if(name.contains("windows")) {
+      return "windows";
+    }
+    if(name.contains("linux")) {
+      return "linux";
+    }
+    if(name.contains("mac")) {
+      return "mac";
+    }
+    return "linux";
+  }
+  
   //all theese are the default value for theese settings
-  private static final int version = 5;
+  private static final int version = 6;
 
   private int scrollHorozontal = 360;
   private int scrollVertical = 250;
@@ -19,14 +38,18 @@ public class Settings {
   private boolean fullScreen = false;
   private int fullScreenScreen = 1;
   private float scale = 1;
+  private int frameRate = 60;
 
   private boolean debugFPS = false;
   private boolean debugInfo = false;
+  private boolean debugShowHitboxes = false;
 
   private float soundMusicVolume = 1;
   private float soundSoundVolume = 1;
   private float soundNarrationVolume = 1;
   private int soundNarrationMode = 0;
+  
+  private String soundBackend;//no default set here!
 
   private int shadows = 3;
   private boolean disableMenuTransitions = false;
@@ -40,6 +63,13 @@ public class Settings {
   @param path The path to the settings file
   */
   public Settings(String path) {
+    //set the default sound backend
+    if(detectOS().equals("linux")){
+      //due to issues in Ubuntu 26.04 minim is the default on linux
+      soundBackend = "minim";
+    } else {
+      soundBackend = "processing";
+    }
     JSONArray file;
 
     saveFilePath = path;
@@ -88,6 +118,12 @@ public class Settings {
     fullScreen = data.getBoolean("full_Screen");
     fullScreenScreen = data.getInt("full_Screen_diplay");
     scale = data.getFloat("scale");
+    frameRate = data.getInt("fps");
+    
+    //limit the max value of the horozontal scrolling lcoation
+    float aspectRatio = (float)resolutionHorozontal / resolutionVertical;
+    int hMax = (int)(aspectRatio * 720); // to get the real virtual edge of the screen, multiply the sapct ration by the virtual height of the screen. on 16:9 this should come out to 1280
+    scrollHorozontal = Math.min(scrollHorozontal, hMax/2-10);
   }
   /**Load the debug settings block from the settings file
   @param data The object with the settings data
@@ -95,6 +131,7 @@ public class Settings {
   private void loadDebugSettings(JSONObject data) {
     debugFPS = data.getBoolean("fps");
     debugInfo = data.getBoolean("debug info");
+    debugShowHitboxes = data.getBoolean("hitboxes");
   }
   /**Load the sound settings block from the settings file
   @param data The object with th settings data
@@ -104,6 +141,7 @@ public class Settings {
     soundSoundVolume =  data.getFloat("SFX volume");
     soundNarrationVolume =  data.getFloat("narration volume");
     soundNarrationMode = data.getInt("narrationMode");
+    soundBackend = data.getString("backend");
   }
   /**Load the other settings block from the settings file
   @param data The object with the settings data
@@ -151,6 +189,7 @@ public class Settings {
     data.setBoolean("full_Screen", fullScreen);
     data.setInt("full_Screen_diplay", fullScreenScreen);
     data.setFloat("scale", scale);
+    data.setInt("fps", frameRate);
     data.setString("label", "resolution stuff");
     return data;
   }
@@ -161,6 +200,7 @@ public class Settings {
     JSONObject data = new JSONObject();
     data.setBoolean("fps", debugFPS);
     data.setBoolean("debug info", debugInfo);
+    data.setBoolean("hitboxes",debugShowHitboxes);
     data.setString("label", "debug stuffs");
     return data;
   }
@@ -173,6 +213,7 @@ public class Settings {
     data.setFloat("SFX volume", soundSoundVolume);
     data.setFloat("narration volume", soundNarrationVolume);
     data.setInt("narrationMode", soundNarrationMode);
+    data.setString("backend", soundBackend);
     data.setString("label", "music and sound volume");
     return data;
   }
@@ -250,6 +291,12 @@ public class Settings {
   public boolean getDebugInfo() {
     return debugInfo;
   }
+  /**Get wether hitboxes should be renderd on the screen
+  @return true if hitboxes should be rendered 
+  */
+  public boolean getDebugHitboxes(){
+    return debugShowHitboxes;
+  }
   /**Get the music volume
   @return The current volume of the music
   */
@@ -274,6 +321,12 @@ public class Settings {
   public int getSoundNarrationMode() {
     return soundNarrationMode;
   }
+  /**Get the current backend set to be used for sounds
+  @return the name of the sound backend
+  */
+  public String getSoundBackend(){
+    return soundBackend;
+  }
   /**Get the show mode
   @return The mode to use for drawing shadows. 0 = none, 1 = old, 2 = low, 3 = medium, 4 = high, 5 = very high, 6 = ultra. note: 5/6 do not work very well 
   */
@@ -292,6 +345,13 @@ public class Settings {
   public String getDefaultAuthor() {
     return defaultAuthor;
   }
+  /**Get the target frame rate for the game
+  @return The frame rate set by the player
+  */
+  public int getTargetFPS(){
+    return frameRate;
+  }
+  
   //setters
   
   /**Set the horozontal scrolling value
@@ -377,11 +437,18 @@ public class Settings {
     adjustStats();
   }
   /**Set wether the debug info should be displayed
-  @param debugInfo Wther to shoe the current debug info on screen
+  @param debugInfo Wether to shoe the current debug info on screen
   */
   public void setDebugInfo(boolean debugInfo) {
     this.debugInfo=debugInfo;
     adjustStats();
+  }
+  /**Set if hitboxes should be rendered
+  @param hitboxes Wether hitboxes are to be renderd in 2D
+  */
+  public void setDebugHitboxes(boolean hitboxes){
+   this.debugShowHitboxes = hitboxes; 
+   adjustStats();
   }
   /**Set the music volume
   @param soundMusicVolume The new music volume
@@ -417,6 +484,13 @@ public class Settings {
     this.soundNarrationMode=soundNarrationMode;
     adjustStats();
   }
+  /**Set the sound backend to use
+  @param backend The backend to use
+  */
+  public void setSoundBackend(String backend){
+    soundBackend = backend;
+    adjustStats();
+  }
   
   /**Set the shadow mode
   @param shadows The new shadow mode
@@ -439,6 +513,27 @@ public class Settings {
     this.defaultAuthor=defaultAuthor;
     adjustStats();
   }
+  /**Set the game's target frame rate
+  @param newFPS The new frame rate for the game
+  */
+  public void setTargetFrameRate(int newFPS){
+    frameRate = newFPS;
+    adjustStats();
+  }
+  
+  /**Set the game's target frame rate
+  @param newFPS The new frame rate for the game
+  @param stats Wether to increment statistics after chaning the setting
+  */
+  public void setTargetFrameRate(int newFPS,boolean stats){
+    frameRate = newFPS;
+    if (stats) {
+      adjustStats();
+    }
+  }
+  
+  //other functions
+  
   /**Get wether settings should be diaplayed after start
   @return true if the startup menu transition should go to settings instead of the main menu
   */

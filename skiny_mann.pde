@@ -13,6 +13,10 @@ import java.util.Map;
 import java.awt.Desktop;
 import javax.swing.*;
 import java.util.function.Function;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import ddf.minim.*;
 import net.java.games.input.*;
 import net.java.games.util.plugins.*;
 import net.java.games.util.*;
@@ -30,6 +34,8 @@ void settings() {//first function called
   } else {
     appdata=System.getenv("HOME");//set the appdata path to the current users home directory
   }
+  //set the sketch path for use outside of the main class
+  Util.sketchPath = sketchPath();
   try {
     println("attempting to load settings");
     //load settings
@@ -45,8 +51,6 @@ void settings() {//first function called
     println("loading window icon");
     //smet the window icon / task bar icon, why does this not wotk on lunix?
     PJOGL.setIcon("data/assets/skinny mann face.PNG");
-    //give a fair ammount of classes a static refence to this class, note: WE NEED TO REMOVE THIS!
-    sourceInitilize();
   }catch(Throwable e) {
     println("an error orrored in the settings function");
     handleError(e);
@@ -59,15 +63,17 @@ Used as the primary place to load and initilize things and spawn threads to load
 */
 void setup() {//seccond function called
   try {
-    frameRate(60);//set the FPS limit, note set this to a lerger number to get higher frame rates
+    frameRate(settings.getTargetFPS());//set the game's frame rate
     background(0);
     if (settings.getFullScreen()) {
       Scale=height/720.0;//if in fullscreen calculate the scale
     }else{
       Scale = settings.getScale();//if not in fullscreen then load the scale from settings
     }
+    windowTitle("Skinny Mann");
+
     //cretae the Ui frame
-    ui=new UiFrame(this, 1280, 720);
+    ui=new UiFrame(g, 1280, 720);
     
     println(height+" "+Scale);//debung info
     println("loading texture for start screen");
@@ -80,7 +86,7 @@ void setup() {//seccond function called
     initButtons();
     initText();
 
-    //initilize variables re;ated to the 3D sphere in the startup logo
+    //initilize variables related to the 3D sphere in the startup logo
     ptsW=100;
     ptsH=100;
     println("initilizing CBi sphere");
@@ -91,7 +97,7 @@ void setup() {//seccond function called
 
     //start the load thread
     thread("programLoad");
-	
+
 	//load the leaderboards
     leaderBoards = new ArcadeLeaderBoard(arcadeLeaderBoardFilePath,this);
     println("leaderBoards:\n"+leaderBoards);
@@ -103,13 +109,6 @@ void setup() {//seccond function called
   }
 
 }//after this normal program execution begins with draw being called for every frame
-//define a shit tone of varibles
-
-PApplet primaryWindow=this;
-
-Player players[] =new Player[10];
-ArrayList<Client> clients= new ArrayList<>();
-
 
 //int
 
@@ -172,6 +171,14 @@ void draw() {// the function that is called every frame
     if (saveColors) {//if saved colors should be saved
       saveJSONArray(colors, appdata+"/CBi-games/skinny mann level creator/colors.json");//save the saved colors
       saveColors=false;
+    }
+
+    //if a frame rate request has been requested, check if it has been half a second since the last FPS update
+    if (updateFPS && lastFPSUpdate + 500 < millis()){
+      updateFPS = false;
+      lastFPSUpdate = millis();
+      frameRate(settings.getTargetFPS());//set the new frame rate
+      //this is nessarry because if we update the frame rate too fast then a crash could happen
     }
 
     if (!levelCreator) {//if not in the level creator
@@ -563,7 +570,12 @@ void draw() {// the function that is called every frame
             if (level.multyplayerMode==1) {//if this level is in speedrun mode
               players[currentPlayer].setX(-100);//move the player to -100,-100
               players[currentPlayer].setY(-100);
-              level.psudoLoad();//run a fake load on the level
+              level.psudoLoad(new LevelLoadContext((auth)-> author = auth, (index) -> currentStageIndex = index,players, (pos) -> {respawnX = (int)pos.x; respawnY = (int)pos.y;},(index)->respawnStage=index, (version) -> gameVersionCompatibilityCheck(version),g,Scale,(numCoins)->{
+                coins = new ArrayList<>();
+                for(int i=0;i<numCoins;i++){
+                  coins.add(false);
+                }
+              }, ()->coins,currentPlayer,(d)->e3DMode = d));//run a fake load on the level
               level_complete=false;//set the level to not be complete
               int completeTime=millis()-startTime;//calculate the time it took to complete
               println("completed in: "+completeTime+" "+formatMillis(completeTime));
@@ -684,17 +696,18 @@ void draw() {// the function that is called every frame
       if (editingStage) {//if edditing the stage
         hint(DISABLE_KEY_REPEAT);//again disable the key repeat for input reasons
         if (!simulating) {//if not simulating allow the camera to be moved by the arrow keys
+          int frameDT = millis()-lastFrameTime;
           if (cam_left&&camPos>0) {
-            camPos-=4;
+            camPos-=(int)(0.4375*frameDT);
           }
           if (cam_right) {
-            camPos+=4;
+            camPos+=(int)(0.4375*frameDT);
           }
           if (cam_down&&camPosY>0) {
-            camPosY-=4;
+            camPosY-=(int)(0.4375*frameDT);
           }
           if (cam_up) {
-            camPosY+=4;
+            camPosY+=(int)(0.4375*frameDT);
           }
         }
 
@@ -742,7 +755,7 @@ void draw() {// the function that is called every frame
               setMainStage.draw();//draw set main stage button
               fill(255, 0, 0);
               quad(1030*Scale, 16*Scale, 1010*Scale, 40*Scale, 1030*Scale, 66*Scale, 1050*Scale, 40*Scale);//draw the main stage diamond
-              setMainStage.drawHoverText();
+              setMainStage.drawHoverText(mouseX,mouseY);
             }
             if (level.stages.get(overviewSelection).type.equals("3Dstage")) {//if the selected thing is a 3D stage
               edditStage.draw();//draw edit stage button
@@ -778,23 +791,23 @@ void draw() {// the function that is called every frame
             String displayName=level.stages.get(i+ filesScrole).name, type=level.stages.get(i+ filesScrole).type;//get the name and type of the stages
             text(displayName, 80*Scale, (130+60*(i))*Scale);//display the name
             if (type.equals("stage")) {//if it is a stage then display the stage icon
-              drawWorldSymbol(20*Scale, (90+60*(i))*Scale,g);
+              Assets.drawWorldSymbol(20*Scale, (90+60*(i))*Scale,g);
             }
             if (type.equals("3Dstage")) {
-              draw3DStageIcon(43*Scale, (100+60*i)*Scale, 0.7*Scale,g);
+              Assets.draw3DStageIcon(43*Scale, (100+60*i)*Scale, 0.7*Scale,g);
             }
           } else if (i+ filesScrole<level.stages.size()+level.sounds.size()) {//if the thing is in the range of sounds
             fill(0);
             String displayName=level.sounds.get(keys[i+ filesScrole-level.stages.size()]).name, type=level.sounds.get(keys[i+ filesScrole-level.stages.size()]).type;//get the name and type of a sound in the level
             text(displayName, 80*Scale, (130+60*(i))*Scale);//display the name
             if (type.equals("sound")) {//if the thing is a sound then display the sound icon
-              drawSpeakericon(40*Scale, (110+60*(i))*Scale, 0.5*Scale,g);
+              Assets.drawSpeakericon(40*Scale, (110+60*(i))*Scale, 0.5*Scale,g);
             }
           } else {//at this point in the the only other type of thing is a logic board
             fill(0);
             String displayName=level.logicBoards.get(i+ filesScrole-(level.stages.size()+level.sounds.size())).name;//get the name of the logic board
             text(displayName, 80*Scale, (130+60*(i))*Scale);//display the name
-            logicIcon(40*Scale, (100+60*i)*Scale, 1*Scale,g);//draw the logic board icon
+            Assets.logicIcon(40*Scale, (100+60*i)*Scale, 1*Scale,g);//draw the logic board icon
           }
         }
 
@@ -808,7 +821,7 @@ void draw() {// the function that is called every frame
         respawnStage=level.mainStage;
 
         overview_saveLevel.draw();//draw save button
-        saveIcon(overview_saveLevel.x+overview_saveLevel.lengthX/2,overview_saveLevel.y+overview_saveLevel.lengthY/2,settings.getScale(),g);
+        Assets.saveIcon(overview_saveLevel.x+overview_saveLevel.lengthX/2,overview_saveLevel.y+overview_saveLevel.lengthY/2,settings.getScale(),g);
         help.draw();//draw help button
         if (filesScrole>0)//draw scroll buttons if nessarry
           overviewUp.draw();
@@ -843,7 +856,7 @@ void draw() {// the function that is called every frame
         addSound.draw();
         newFileCreate.draw();
         newFileBack.draw();
-        drawSpeakericon(addSound.x+addSound.lengthX/2, addSound.y+addSound.lengthY/2, 1*Scale,g);
+        Assets.drawSpeakericon(addSound.x+addSound.lengthX/2, addSound.y+addSound.lengthY/2, 1*Scale,g);
         fill(0);
 
         if (newFileType.equals("sound")) {//if the selected type is sound
@@ -896,23 +909,23 @@ void draw() {// the function that is called every frame
             String displayName=level.stages.get(i+ filesScrole).name, type=level.stages.get(i+ filesScrole).type;//get the name and type of the stages
             text(displayName, 80*Scale, (130+60*(i))*Scale);//display the name
             if (type.equals("stage")) {//if it is a stage then display the stage icon
-              drawWorldSymbol(20*Scale, (90+60*(i))*Scale,g);
+              Assets.drawWorldSymbol(20*Scale, (90+60*(i))*Scale,g);
             }
             if (type.equals("3Dstage")) {
-              draw3DStageIcon(43*Scale, (100+60*i)*Scale, 0.7*Scale,g);
+              Assets.draw3DStageIcon(43*Scale, (100+60*i)*Scale, 0.7*Scale,g);
             }
           } else if (i+ filesScrole<level.stages.size()+level.sounds.size()) {//if the thing is not a stage type
             fill(0);
             String displayName=level.sounds.get(keys[i+ filesScrole-level.stages.size()]).name, type=level.sounds.get(keys[i+ filesScrole-level.stages.size()]).type;//get the name and type of a sound in the level
             text(displayName, 80*Scale, (130+60*(i))*Scale);//display the name
             if (type.equals("sound")) {//if the thing is a sound then display the sound icon
-              drawSpeakericon(40*Scale, (110+60*(i))*Scale, 0.5*Scale,g);
+              Assets.drawSpeakericon(40*Scale, (110+60*(i))*Scale, 0.5*Scale,g);
             }
           } else {
             fill(0);
             String displayName=level.logicBoards.get(i+ filesScrole-(level.stages.size()+level.sounds.size())).name;//get the name of the logic board
             text(displayName, 80*Scale, (130+60*(i))*Scale);//display the name
-            logicIcon(40*Scale, (100+60*i)*Scale, 1*Scale,g);
+            Assets.logicIcon(40*Scale, (100+60*i)*Scale, 1*Scale,g);
           }
         }
         fill(0);
@@ -967,6 +980,7 @@ void draw() {// the function that is called every frame
       }//end of edit blueprint
 
       if (editinglogicBoard) {//if editing a logic board
+        LogicComponentRenderContext context = new LogicComponentRenderContext(g,level.variables,Scale,camPos,camPosY,level.groupProvider(),level.groupNames);
         background(#FFECA0);
         for (int i=0; i<level.logicBoards.get(logicBoardIndex).components.size(); i++) {//draw the components
           if (selectedIndex==i) {//if the current component is selected
@@ -974,14 +988,14 @@ void draw() {// the function that is called every frame
             fill(255, 0, 0);//draw the hilight arrounf the comonnent
             rect((level.logicBoards.get(logicBoardIndex).components.get(i).x-5-camPos)*Scale, (level.logicBoards.get(logicBoardIndex).components.get(i).y-5-camPosY)*Scale, (level.logicBoards.get(logicBoardIndex).components.get(i).button.lengthX+10*Scale), (level.logicBoards.get(logicBoardIndex).components.get(i).button.lengthY+10*Scale));
           }
-          level.logicBoards.get(logicBoardIndex).components.get(i).draw();//draw the component
+          level.logicBoards.get(logicBoardIndex).components.get(i).draw(context);//draw the component
         }
         for (int i=0; i<level.logicBoards.get(logicBoardIndex).components.size(); i++) {//draw the connections
-          level.logicBoards.get(logicBoardIndex).components.get(i).drawConnections();
+          level.logicBoards.get(logicBoardIndex).components.get(i).drawConnections(context);
         }
 
         if (connectingLogic&&connecting) {//draw the connnecting line to the mouse
-          float[] nodePos = level.logicBoards.get(logicBoardIndex).components.get(connectingFromIndex).getTerminalPos(2);
+          float[] nodePos = level.logicBoards.get(logicBoardIndex).components.get(connectingFromIndex).getTerminalPos(2,camPos,camPosY);
           stroke(0);
           strokeWeight(5*Scale);
           line(nodePos[0]*Scale, nodePos[1]*Scale, mouseX, mouseY);
@@ -1053,12 +1067,15 @@ void draw() {// the function that is called every frame
         dbg_mspc.setText("mspc: "+ mspc);
         dbg_playerX.setText("player X: "+ players[currentPlayer].x);
         dbg_playerY.setText("player Y: "+ players[currentPlayer].y);
+        dbg_playerZ.setText("player Z: "+ players[currentPlayer].z);
         dbg_vertvel.setText("player vertical velocity: "+ players[currentPlayer].verticalVelocity);
         dbg_animationCD.setText("player animation Cooldown: "+ players[currentPlayer].animationCooldown);
         dbg_pose.setText("player pose: "+ players[currentPlayer].pose);
         dbg_camX.setText("camera x: "+camPos);
         dbg_camY.setText("camera y: "+camPosY);
         dbg_tutorialPos.setText("tutorial position: "+tutorialPos);
+        dbg_stageIndex.setText("stage index: "+stageIndex);
+        dbg_currentStageIndex.setText("current stage index: "+currentStageIndex);
       }
       if(multiplayer){//if in multyplayer
         if(clients.size()==0){//if there are no conections
@@ -1080,6 +1097,7 @@ void draw() {// the function that is called every frame
       dbg_mspc.draw();
       dbg_playerX.draw();
       dbg_playerY.draw();
+      dbg_playerZ.draw();
       dbg_vertvel.draw();
       dbg_animationCD.draw();
       dbg_pose.draw();
@@ -1087,6 +1105,8 @@ void draw() {// the function that is called every frame
       dbg_camY.draw();
       dbg_tutorialPos.draw();
       dbg_ping.draw();
+      dbg_stageIndex.draw();
+      dbg_currentStageIndex.draw();
     }
 
     if (millis()<gmillis) {//if the glish effect should be shown 
@@ -1109,7 +1129,7 @@ void draw() {// the function that is called every frame
       elapsedTimeDisplay.setText(curtime_);
       elapsedTimeDisplay.draw();
     }
-    
+
     if(soundHandler!=null && settings.getSoundNarrationVolume()< 0.2 && soundHandler.anyNarrationPlaying()){//if a narration is playing and the volume is low,
       fill(255);
       narrationCaptionText.draw();//display the cation notice
@@ -1222,7 +1242,7 @@ void draw() {// the function that is called every frame
     catch(Exception e) {
     }
   }
-
+lastFrameTime = millis();
 }
 
 
@@ -1237,25 +1257,25 @@ void mouseClicked() {// when you click the mouse
 
       if (menue) {//if your in a menu
         if (Menue.equals("main")) {//if that menu is the main menu
-          if (playButton.isMouseOver()) {//level select button
+          if (playButton.isMouseOver(mouseX,mouseY)) {//level select button
             Menue = "level select";
             menue=false;
             initMenuTransition(Transitions.MAIN_TO_LEVEL_SELECT);
             return;
           }
-          if (exitButton.isMouseOver()) {//exit button
+          if (exitButton.isMouseOver(mouseX,mouseY)) {//exit button
             exit(1);
           }
-          if (joinButton.isMouseOver()) {//join game button
+          if (joinButton.isMouseOver(mouseX,mouseY)) {//join game button
             Menue="multiplayer strart";
           }
-          if (settingsButton.isMouseOver()) {//settings button
+          if (settingsButton.isMouseOver(mouseX,mouseY)) {//settings button
             Menue="settings";
             menue=false;
             initMenuTransition(Transitions.MAIN_TO_SETTINGS);
             return;
           }
-          if (howToPlayButton.isMouseOver()) {//tutorial button
+          if (howToPlayButton.isMouseOver(mouseX,mouseY)) {//tutorial button
             //how to play
             menue=false;
             tutorialMode=true;
@@ -1266,64 +1286,64 @@ void mouseClicked() {// when you click the mouse
           //get the current level progress
           int progress=levelProgress.getJSONObject(0).getInt("progress")+1;
           // if the mouse clicks on a level and the progress has unlocked that level then load that level
-          if (select_lvl_1.isMouseOver()) {
+          if (select_lvl_1.isMouseOver(mouseX,mouseY)) {
             loadLevel("data/levels/level-1");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_2.isMouseOver()&&progress>=2) {
+          if (select_lvl_2.isMouseOver(mouseX,mouseY)&&progress>=2) {
             loadLevel("data/levels/level-2");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_3.isMouseOver()&&progress>=3) {
+          if (select_lvl_3.isMouseOver(mouseX,mouseY)&&progress>=3) {
             loadLevel("data/levels/level-3");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_4.isMouseOver()&&progress>=4) {
+          if (select_lvl_4.isMouseOver(mouseX,mouseY)&&progress>=4) {
             loadLevel("data/levels/level-4");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_5.isMouseOver()&&progress>=5) {
+          if (select_lvl_5.isMouseOver(mouseX,mouseY)&&progress>=5) {
             loadLevel("data/levels/level-5");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_6.isMouseOver()&&progress>=6) {
+          if (select_lvl_6.isMouseOver(mouseX,mouseY)&&progress>=6) {
             loadLevel("data/levels/level-6");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_7.isMouseOver()&&progress>=7) {
+          if (select_lvl_7.isMouseOver(mouseX,mouseY)&&progress>=7) {
             loadLevel("data/levels/level-7");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_8.isMouseOver()&&progress>=8) {
+          if (select_lvl_8.isMouseOver(mouseX,mouseY)&&progress>=8) {
             loadLevel("data/levels/level-8");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_9.isMouseOver()&&progress>=9) {
+          if (select_lvl_9.isMouseOver(mouseX,mouseY)&&progress>=9) {
             loadLevel("data/levels/level-9");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_10.isMouseOver()&&progress>=10) {
+          if (select_lvl_10.isMouseOver(mouseX,mouseY)&&progress>=10) {
             loadLevel("data/levels/level-10");
             menue=false;
             inGame=true;
           }
           
-          if(select_lvl_11.isMouseOver()&&progress>=11){
+          if(select_lvl_11.isMouseOver(mouseX,mouseY)&&progress>=11){
             loadLevel("data/levels/level-11");
             menue=false;
             inGame=true;
           }
           
-          if(select_lvl_12.isMouseOver()&&progress>=12){
+          if(select_lvl_12.isMouseOver(mouseX,mouseY)&&progress>=12){
             loadLevel("data/levels/level-12");
             menue=false;
             inGame=true;
@@ -1331,17 +1351,17 @@ void mouseClicked() {// when you click the mouse
           
           
 
-          if (select_lvl_back.isMouseOver()) {//back button
+          if (select_lvl_back.isMouseOver(mouseX,mouseY)) {//back button
             Menue="main";
             menue=false;
             initMenuTransition(Transitions.LEVEL_SELECT_TO_MAIN);
           }
-          if (select_lvl_next.isMouseOver()) {//next page button
+          if (select_lvl_next.isMouseOver(mouseX,mouseY)) {//next page button
             Menue="level select 2";
             menue=false;
             initMenuTransition(Transitions.LEVEL_SELECT_TO_LEVEL_SELECT_2);
           }
-          if (select_lvl_UGC.isMouseOver()) {//UGC level select button
+          if (select_lvl_UGC.isMouseOver(mouseX,mouseY)) {//UGC level select button
             Menue="level select UGC";
             menue=false;
             loadUGCList();
@@ -1357,28 +1377,28 @@ void mouseClicked() {// when you click the mouse
           //get the current level progress
           int progress=levelProgress.getJSONObject(0).getInt("progress")+1;
           // if the mouse clicks on a level and the progress has unlocked that level then load that level
-          if (select_lvl_13.isMouseOver()&&progress>=13) {
+          if (select_lvl_13.isMouseOver(mouseX,mouseY)&&progress>=13) {
             loadLevel("data/levels/level-13");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_14.isMouseOver()&&progress>=14) {
+          if (select_lvl_14.isMouseOver(mouseX,mouseY)&&progress>=14) {
             loadLevel("data/levels/level-14");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_15.isMouseOver()&&progress>=15) {
+          if (select_lvl_15.isMouseOver(mouseX,mouseY)&&progress>=15) {
             loadLevel("data/levels/level-15");
             menue=false;
             inGame=true;
           }
-          if (select_lvl_16.isMouseOver()&&progress>=16) {
+          if (select_lvl_16.isMouseOver(mouseX,mouseY)&&progress>=16) {
             loadLevel("data/levels/level-16");
             menue=false;
             inGame=true;
           }
           
-          if (select_lvl_back.isMouseOver()) {// back button
+          if (select_lvl_back.isMouseOver(mouseX,mouseY)) {// back button
             Menue="level select";
             menue=false;
             initMenuTransition(Transitions.LEVEL_SELECT_2_TO_LEVEL_SELECT);
@@ -1386,28 +1406,28 @@ void mouseClicked() {// when you click the mouse
         }
 
         if (Menue.equals("level select UGC")) {//if that menu is the UGC level select screne
-          if (select_lvl_back.isMouseOver()) {//back button
+          if (select_lvl_back.isMouseOver(mouseX,mouseY)) {//back button
             Menue="level select";
             menue=false;
             initMenuTransition(Transitions.UGC_TO_LEVEL_SELECT);
           }
-          if (UGC_open_folder.isMouseOver()) {//open folder button
+          if (UGC_open_folder.isMouseOver(mouseX,mouseY)) {//open folder button
             openUGCFolder();
           }
 
           if (UGCNames.size()==0) {//if there are no UGC levels do nothing
           } else {//if there are UGC levels then
             if (UGC_lvl_indx<UGCNames.size()-1) {//if there is another level
-              if (UGC_lvls_next.isMouseOver()) {//next button
+              if (UGC_lvls_next.isMouseOver(mouseX,mouseY)) {//next button
                 UGC_lvl_indx++;
               }
             }
             if (UGC_lvl_indx>0) {//if not on the first level
-              if (UGC_lvls_prev.isMouseOver()) {//prevous level button
+              if (UGC_lvls_prev.isMouseOver(mouseX,mouseY)) {//prevous level button
                 UGC_lvl_indx--;
               }
             }
-            if (UGC_lvl_play.isMouseOver()) {//play level button
+            if (UGC_lvl_play.isMouseOver(mouseX,mouseY)) {//play level button
               loadLevel(appdata+"/CBi-games/skinny mann/UGC/levels/"+UGCNames.get(UGC_lvl_indx));
               if (!levelCompatible) {//if the level version is not compatable with this version of the game
                 Menue="level select";
@@ -1418,7 +1438,7 @@ void mouseClicked() {// when you click the mouse
               menue=false;
             }
           }
-          if (levelcreatorLink.isMouseOver()) {//this now opens the level creator
+          if (levelcreatorLink.isMouseOver(mouseX,mouseY)) {//this now opens the level creator
             //link("https://cbi-games.glitch.me/level%20creator.html");//old level creator webpage
             if (scr2==null){//create the 2nd screen if it does not exsist
               scr2 =new ToolBox(millis());
@@ -1437,15 +1457,15 @@ void mouseClicked() {// when you click the mouse
         }//end of UGC menu
 
         if (Menue.equals("pause")) {//if that menu is pause
-          if (pauseResumeButton.isMouseOver()) {//resume game button
+          if (pauseResumeButton.isMouseOver(mouseX,mouseY)) {//resume game button
             menue=false;
           }
-          if (pauseOptionsButton.isMouseOver()) {//options button
+          if (pauseOptionsButton.isMouseOver(mouseX,mouseY)) {//options button
             Menue="settings";
             prevousInGame=true;
             inGame=false;
           }
-          if (pauseQuitButton.isMouseOver()) {//quit button
+          if (pauseQuitButton.isMouseOver(mouseX,mouseY)) {//quit button
             menue=true;
             inGame=false;
             tutorialMode=false;
@@ -1472,8 +1492,13 @@ void mouseClicked() {// when you click the mouse
           }
           if (multiplayer) {//mulyplayer restart level button
             if (level.multyplayerMode==1) {
-              if (pauseRestart.isMouseOver()) {
-                level.psudoLoad();
+              if (pauseRestart.isMouseOver(mouseX,mouseY)) {
+                level.psudoLoad(new LevelLoadContext((auth)-> author = auth, (index) -> currentStageIndex = index,players, (pos) -> {respawnX = (int)pos.x; respawnY = (int)pos.y;},(index)->respawnStage=index, (version) -> gameVersionCompatibilityCheck(version),g,Scale,(numCoins)->{
+                coins = new ArrayList<>();
+                for(int i=0;i<numCoins;i++){
+                  coins.add(false);
+                }
+              }, ()->coins,currentPlayer,(d)->e3DMode = d));
                 startTime=millis();
                 menue=false;
               }
@@ -1486,20 +1511,20 @@ void mouseClicked() {// when you click the mouse
           
           if (settingsMenue.equals("game play")) {//if on the gamplay tab
             //process clicks for the sliders
-            verticleEdgeScrollSlider.mouseClicked();
-            horozontalEdgeScrollSlider.mouseClicked();
-            fovSlider.mouseClicked();
+            verticleEdgeScrollSlider.mouseClicked(mouseX,mouseY);
+            horozontalEdgeScrollSlider.mouseClicked(mouseX,mouseY);
+            fovSlider.mouseClicked(mouseX,mouseY);
             //update the settings if any of the sliders have been clicked on
-            if (horozontalEdgeScrollSlider.button.isMouseOver()) {
+            if (horozontalEdgeScrollSlider.button.isMouseOver(mouseX,mouseY)) {
               settings.setScrollHorozontal((int)horozontalEdgeScrollSlider.getValue(),true);
               settings.save();
             }
 
-            if (verticleEdgeScrollSlider.button.isMouseOver()) {
+            if (verticleEdgeScrollSlider.button.isMouseOver(mouseX,mouseY)) {
               settings.setScrollVertical((int)verticleEdgeScrollSlider.getValue(),true);
               settings.save();
             }
-            if(fovSlider.button.isMouseOver()){
+            if(fovSlider.button.isMouseOver(mouseX,mouseY)){
               settings.setFOV(fovSlider.getValue(),true);
               settings.save();
             }
@@ -1510,153 +1535,169 @@ void mouseClicked() {// when you click the mouse
           if (settingsMenue.equals("display")) {//if on the display tab
             String arat = "16:9";//default aspect ratio
             //when clicking on buttons update the approprate settings
-            if (rez4k.isMouseOver()) {//2160 (4K) resolution button
+            if (rez4k.isMouseOver(mouseX,mouseY)) {//2160 (4K) resolution button
               settings.setResolution((int)(2160*16.0/9),2160);
               settings.save();
             }
 
-            if (rez1440.isMouseOver()) {// 1440 resolition button
+            if (rez1440.isMouseOver(mouseX,mouseY)) {// 1440 resolition button
               settings.setResolution((int)(1440*16.0/9),1440);
               settings.save();
             }
 
-            if (rez1080.isMouseOver()) {// 1080 resolution button
+            if (rez1080.isMouseOver(mouseX,mouseY)) {// 1080 resolution button
               settings.setResolution((int)(1080*16.0/9),1080);
               settings.save();
             }
 
-            if (rez900.isMouseOver()) {////900 resolution button
+            if (rez900.isMouseOver(mouseX,mouseY)) {////900 resolution button
               settings.setResolution((int)(900*16.0/9),900);
               settings.save();
             }
 
-            if (rez720.isMouseOver()) {// 720 resolution button
+            if (rez720.isMouseOver(mouseX,mouseY)) {// 720 resolution button
               settings.setResolution((int)(720*16.0/9),720);
               settings.save();
             }
 
 
-            if (fullScreenOn.isMouseOver()) {//turn full screen on button
+            if (fullScreenOn.isMouseOver(mouseX,mouseY)) {//turn full screen on button
               settings.setFullScreen(true);
               settings.save();
             }
 
-            if (fullScreenOff.isMouseOver()) {//turn fullscreen off button
+            if (fullScreenOff.isMouseOver(mouseX,mouseY)) {//turn fullscreen off button
               settings.setFullScreen(false);
               settings.save();
+            }
+
+            fpsSlider.mouseClicked(mouseX,mouseY);
+            if(fpsSlider.button.isMouseOver(mouseX,mouseY)){
+              settings.setTargetFrameRate((int)fpsSlider.getValue(),true);
+              settings.save();
+              updateFPS = true;//set the game's frame rate
             }
           }//end of display settings menue
 
           if (settingsMenue.equals("sound")) {//if on the sound tab
             
             //process clicks for the sliders
-            musicVolumeSlider.mouseClicked();
-            SFXVolumeSlider.mouseClicked();
-            narrationVolumeSlider.mouseClicked();
+            musicVolumeSlider.mouseClicked(mouseX,mouseY);
+            SFXVolumeSlider.mouseClicked(mouseX,mouseY);
+            narrationVolumeSlider.mouseClicked(mouseX,mouseY);
             //if the sliders have been clicked on then update settings
-            if (musicVolumeSlider.button.isMouseOver()) {
+            if (musicVolumeSlider.button.isMouseOver(mouseX,mouseY)) {
               settings.setSoundMusicVolume(musicVolumeSlider.getValue()/100.0,true);
               soundHandler.setMusicVolume(settings.getSoundMusicVolume());
               settings.save();
             }
-            if (SFXVolumeSlider.button.isMouseOver()) {
+            if (SFXVolumeSlider.button.isMouseOver(mouseX,mouseY)) {
               settings.setSoundSoundVolume(SFXVolumeSlider.getValue()/100.0,true);
               soundHandler.setSoundsVolume(settings.getSoundSoundVolume());
               settings.save();
               
             }
-            if (narrationVolumeSlider.button.isMouseOver()) {
+            if (narrationVolumeSlider.button.isMouseOver(mouseX,mouseY)) {
               settings.setSoundNarrationVolume(narrationVolumeSlider.getValue()/100.0,true);
               soundHandler.setNarrationVolume(settings.getSoundNarrationVolume());
               settings.save();
 
             }
             //narration mode buttons
-            if (narrationMode0.isMouseOver()) {
+            if (narrationMode0.isMouseOver(mouseX,mouseY)) {
               settings.setSoundNarrationMode(0);
               settings.save();
             }
-            if (narrationMode1.isMouseOver()) {
+            if (narrationMode1.isMouseOver(mouseX,mouseY)) {
               settings.setSoundNarrationMode(1);
               settings.save();
             }
-            
+            //backend buttons
+            if(soundBackendProcessing.isMouseOver(mouseX,mouseY)){
+              settings.setSoundBackend("processing");
+              settings.save();
+            }
+            if(soundBackendMinim.isMouseOver(mouseX,mouseY)){
+              settings.setSoundBackend("minim");
+              settings.save();
+            }
+
           }//end of sound settings
           
           if (settingsMenue.equals("outher")) {//if on the other tab
             //when clicking on buttons update the approprate settings
-            if (enableFPS.isMouseOver()) {
+            if (enableFPS.isMouseOver(mouseX,mouseY)) {
               settings.setDebugFPS(true);
               settings.save();
             }
-            if (disableFPS.isMouseOver()) {
+            if (disableFPS.isMouseOver(mouseX,mouseY)) {
               settings.setDebugFPS(false);
               settings.save();
             }
-            if (enableDebug.isMouseOver()) {
+            if (enableDebug.isMouseOver(mouseX,mouseY)) {
               settings.setDebugInfo(true);
               settings.save();
             }
-            if (disableDebug.isMouseOver()) {
+            if (disableDebug.isMouseOver(mouseX,mouseY)) {
               settings.setDebugInfo(false);
               settings.save();
             }
-            if (shadows4.isMouseOver()) {
+            if (shadows4.isMouseOver(mouseX,mouseY)) {
               settings.setShadows(4);
               settings.save();
               requestDepthBufferInit = true;
             }
-            if (shadows3.isMouseOver()) {
+            if (shadows3.isMouseOver(mouseX,mouseY)) {
               settings.setShadows(3);
               settings.save();
               requestDepthBufferInit = true;
             }
-            if (shadows2.isMouseOver()) {
+            if (shadows2.isMouseOver(mouseX,mouseY)) {
               settings.setShadows(2);
               settings.save();
               requestDepthBufferInit = true;
             }
-            if (shadows1.isMouseOver()) {
+            if (shadows1.isMouseOver(mouseX,mouseY)) {
               settings.setShadows(1);
               settings.save();
             }
-            if (shadows0.isMouseOver()) {
+            if (shadows0.isMouseOver(mouseX,mouseY)) {
               settings.setShadows(0);
               settings.save();
             }
             
-            if(enableMenuTransitionButton.isMouseOver()){
+            if(enableMenuTransitionButton.isMouseOver(mouseX,mouseY)){
               settings.setDisableMenuTransitions(false);
               settings.save();
             }
             
-            if(disableMenuTransistionsButton.isMouseOver()){
+            if(disableMenuTransistionsButton.isMouseOver(mouseX,mouseY)){
               settings.setDisableMenuTransitions(true);
               settings.save();
             }
 
             //process clicks on the default author text box
-            defaultAuthorNameTextBox.mouseClicked();
+            defaultAuthorNameTextBox.mouseClicked(mouseX,mouseY);
             
           }//end of outher settings menue
 
-          if (sttingsGPL.isMouseOver()){//gameplay button
+          if (sttingsGPL.isMouseOver(mouseX,mouseY)){//gameplay button
             settingsMenue="game play";
             defaultAuthorNameTextBox.resetState();
           }
-          if (settingsDSP.isMouseOver()){//dsiplay button
+          if (settingsDSP.isMouseOver(mouseX,mouseY)){//dsiplay button
             settingsMenue="display";
             defaultAuthorNameTextBox.resetState();
           }
-          if (settingsSND.isMouseOver()){//sound button
+          if (settingsSND.isMouseOver(mouseX,mouseY)){//sound button
             settingsMenue="sound";
             defaultAuthorNameTextBox.resetState();
           }
-          if (settingsOUT.isMouseOver()){//other button
+          if (settingsOUT.isMouseOver(mouseX,mouseY)){//other button
             settingsMenue="outher";
           }
 
-          if (settingsBackButton.isMouseOver()) {//back button
+          if (settingsBackButton.isMouseOver(mouseX,mouseY)) {//back button
             defaultAuthorNameTextBox.resetState();
             if (prevousInGame) {//hanlde going back to the game if opened from inside a level
               Menue="pause";
@@ -1688,28 +1729,30 @@ void mouseClicked() {// when you click the mouse
 
 
         if (Menue.equals("multiplayer strart")) {//if the menu is multyplayer start
-          if (multyplayerExit.isMouseOver()) {//exit button
+          if (multyplayerExit.isMouseOver(mouseX,mouseY)) {//exit button
             Menue="main";
           }
-          if (multyplayerJoin.isMouseOver()) {//join button
+          if (multyplayerJoin.isMouseOver(mouseX,mouseY)) {//join button
             Menue="start join";
           }
-          if (multyplayerHost.isMouseOver()) {//host button
+          if (multyplayerHost.isMouseOver(mouseX,mouseY)) {//host button
             Menue="start host";
           }
         }
         
+        ClientContext clientContext = createClientContext();
+
         if (Menue.equals("start host")) {//if the menu is setting up hosting
-          if (multyplayerExit.isMouseOver()) {//bakc button
+          if (multyplayerExit.isMouseOver(mouseX,mouseY)) {//bakc button
             Menue="main";
             multyPlayerNameTextBox.resetState();
             multyPlayerPortTextBox.resetState();
           }
           //hanlde text box mouse clicks
-          multyPlayerNameTextBox.mouseClicked();
-          multyPlayerPortTextBox.mouseClicked();
+          multyPlayerNameTextBox.mouseClicked(mouseX,mouseY);
+          multyPlayerPortTextBox.mouseClicked(mouseX,mouseY);
           
-          if (multyplayerGo.isMouseOver()) {//go button
+          if (multyplayerGo.isMouseOver(mouseX,mouseY)) {//go button
             name = multyPlayerNameTextBox.getContence();
             port = Integer.parseInt(multyPlayerPortTextBox.getContence());
             multyPlayerNameTextBox.resetState();//make sure the text boxes are not slected
@@ -1718,14 +1761,14 @@ void mouseClicked() {// when you click the mouse
             isHost=true;
             Menue = "multiplayer selection";
             multiplayer = true;
-            server = new Server(port);//start the multyplayer session
+            server = new Server(port,clients,clientContext);//start the multyplayer session
             players[0].name = name;
           }
           return;
         }//end f setting up hosting
         
         if (Menue.equals("start join")) {//if setting up joining
-          if (multyplayerExit.isMouseOver()) {//back button
+          if (multyplayerExit.isMouseOver(mouseX,mouseY)) {//back button
             Menue="main";
             multyPlayerNameTextBox.resetState();
             multyPlayerPortTextBox.resetState();
@@ -1733,11 +1776,11 @@ void mouseClicked() {// when you click the mouse
           }
           
           //handle text box clicks
-          multyPlayerNameTextBox.mouseClicked();
-          multyPlayerPortTextBox.mouseClicked();
-          multyPlayerIpTextBox.mouseClicked();
+          multyPlayerNameTextBox.mouseClicked(mouseX,mouseY);
+          multyPlayerPortTextBox.mouseClicked(mouseX,mouseY);
+          multyPlayerIpTextBox.mouseClicked(mouseX,mouseY);
           
-          if (multyplayerGo.isMouseOver()) {//go button
+          if (multyplayerGo.isMouseOver(mouseX,mouseY)) {//go button
             name = multyPlayerNameTextBox.getContence();
             port = Integer.parseInt(multyPlayerPortTextBox.getContence());
             ip = multyPlayerIpTextBox.getContence();
@@ -1748,7 +1791,7 @@ void mouseClicked() {// when you click the mouse
             Menue="multiplayer selection";
             multiplayer=true;
             try {
-              clients.add(new Client(new Socket(ip, port)));//try to connect to the server
+              clients.add(new Client(new Socket(ip, port),clientContext));//try to connect to the server
             } catch(Exception c) {//if the connection failed 
               c.printStackTrace();//go to the disconnedeted screen
               multiplayer=false;
@@ -1761,7 +1804,7 @@ void mouseClicked() {// when you click the mouse
         
         
         if (Menue.equals("disconnected")) {//if that menu is the disconnedted menu
-          if (multyplayerExit.isMouseOver()) {//back button
+          if (multyplayerExit.isMouseOver(mouseX,mouseY)) {//back button
             Menue="start join";
             multiplayer=false;
             currentPlayer=0;
@@ -1775,7 +1818,7 @@ void mouseClicked() {// when you click the mouse
         
         if (Menue.equals("multiplayer selection")) {//if that menu is multyplayer selection  
           if (isHost) {//if you are the host
-            if (multyplayerLeave.isMouseOver()) {//leave button
+            if (multyplayerLeave.isMouseOver(mouseX,mouseY)) {//leave button
               println("quitting multyplayer host");
               server.end();//stop the server
               println("returning to main menu");
@@ -1810,7 +1853,7 @@ void mouseClicked() {// when you click the mouse
             }//end of mouse clicked in the levels area
             
             if (multyplayerSelectedLevel.gameVersion!=null && gameVersionCompatibilityCheck(multyplayerSelectedLevel.gameVersion)) {//if the selected level is compatbale with this version of the game
-              if (multyplayerPlay.isMouseOver()) {//if the play button is clicked
+              if (multyplayerPlay.isMouseOver(mouseX,mouseY)) {//if the play button is clicked
                 if (!multyplayerSelectedLevel.isUGC) {//if the level is not UGC
                   if (multyplayerSelectedLevel.multyplayerMode==1) {//if in speedrun mode
                     LoadLevelRequest req =new LoadLevelRequest(multyplayerSelectedLevelPath);//make a level load request
@@ -1861,28 +1904,28 @@ void mouseClicked() {// when you click the mouse
             }//end of level compable with this version
             
             if (multyplayerSelectedLevel.multyplayerMode==1) {//if the selected level is speed run
-              if (increaseTime.isMouseOver()) {//increase time button
+              if (increaseTime.isMouseOver(mouseX,mouseY)) {//increase time button
                 sessionTime+=30000;
               }
-              if (decreaseTime.isMouseOver()) {//decrease time button
+              if (decreaseTime.isMouseOver(mouseX,mouseY)) {//decrease time button
                 if (sessionTime>30000)
                   sessionTime-=30000;
               }
             }
             
-            if (multyplayerCoop.isMouseOver()) {//coop button
+            if (multyplayerCoop.isMouseOver(mouseX,mouseY)) {//coop button
               multyplayerSelectionLevels="coop";
             }
-            if (multyplayerSpeedrun.isMouseOver()) {//speed run button
+            if (multyplayerSpeedrun.isMouseOver(mouseX,mouseY)) {//speed run button
               multyplayerSelectionLevels="speed";
             }
-            if (multyplayerUGC.isMouseOver()) {//UGC button
+            if (multyplayerUGC.isMouseOver(mouseX,mouseY)) {//UGC button
               multyplayerSelectionLevels="UGC";
               //load a list of all the UGC levels
               loadUGCList();
             }
           } else {//if joined
-            if (multyplayerLeave.isMouseOver()) {//leave button
+            if (multyplayerLeave.isMouseOver(mouseX,mouseY)) {//leave button
               println("quitting multyplayer joined");
               clientQuitting=true;
               clients.get(0).disconnect();
@@ -1922,7 +1965,7 @@ void mouseClicked() {// when you click the mouse
       }//end of in menu
 
       if (level_complete&&(level.multyplayerMode!=2||isHost)) {//if you completed a level and have not joined
-        if (endOfLevelButton.isMouseOver()) {//continue button
+        if (endOfLevelButton.isMouseOver(mouseX,mouseY)) {//continue button
           if (multiplayer) {//multyplayer version of the button
             menue=true;
             inGame=false;
@@ -1955,23 +1998,23 @@ void mouseClicked() {// when you click the mouse
       if (mouseButton==LEFT) {//if the button pressed was the left button
         //System.out.println(mouseX+" "+mouseY);//print the location the mouse clicked to the console
         if (startup) {//if on the startup screen
-          if (newLevelButton.isMouseOver()) {//new level button
+          if (newLevelButton.isMouseOver(mouseX,mouseY)) {//new level button
             startup=false;
             newLevel=true;
-            rootPath="";
+            Util.rootPath="";
             lcEnterLevelTextBox.setContence("");
             lcEnterLevelTextBox.activate();
             return;
           }
-          if (loadLevelButton.isMouseOver()) {//load level button
+          if (loadLevelButton.isMouseOver(mouseX,mouseY)) {//load level button
             startup=false;
             loading=true;
-            rootPath="";
+            Util.rootPath="";
             lcEnterLevelTextBox.setContence("");
             lcEnterLevelTextBox.activate();
             return;
           }
-          if (newBlueprint.isMouseOver()) {//new blurprint button
+          if (newBlueprint.isMouseOver(mouseX,mouseY)) {//new blurprint button
             startup=false;
             creatingNewBlueprint=true;
             new_name="my blueprint";
@@ -1979,7 +2022,7 @@ void mouseClicked() {// when you click the mouse
             lcEnterLevelTextBox.activate();
             return;
           }
-          if (loadBlueprint.isMouseOver()) {//load blueprint button
+          if (loadBlueprint.isMouseOver(mouseX,mouseY)) {//load blueprint button
             startup=false;
             loadingBlueprint=true;
             new_name="";
@@ -1987,25 +2030,25 @@ void mouseClicked() {// when you click the mouse
             lcEnterLevelTextBox.activate();
             return;
           }
-          if (lc_backButton.isMouseOver()) {//exit level creator button
+          if (lc_backButton.isMouseOver(mouseX,mouseY)) {//exit level creator button
             levelCreator=false;
           }
         }
         if (loading) {//if loading level
-          lcEnterLevelTextBox.mouseClicked();
-          if (lcLoadLevelButton.isMouseOver()) {//load button
+          lcEnterLevelTextBox.mouseClicked(mouseX,mouseY);
+          if (lcLoadLevelButton.isMouseOver(mouseX,mouseY)) {//load button
           JSONArray mainIndex = null;
-          rootPath = lcEnterLevelTextBox.getContence();
+          Util.rootPath = lcEnterLevelTextBox.getContence();
             try {//attempt to load the level
-              String tmp=rootPath;
-              rootPath=appdata+"/CBi-games/skinny mann level creator/levels/"+rootPath;
-              boolean exsists=new File(rootPath+"/index.json").exists();//check if the level even exsists
+              String tmp=Util.rootPath;
+              Util.rootPath=appdata+"/CBi-games/skinny mann level creator/levels/"+Util.rootPath;
+              boolean exsists=new File(Util.rootPath+"/index.json").exists();//check if the level even exsists
               if (!exsists) {
                 levelNotFound=true;
-                rootPath=tmp;
+                Util.rootPath=tmp;
                 return;
               }
-              mainIndex=loadJSONArray(rootPath+"/index.json");
+              mainIndex=loadJSONArray(Util.rootPath+"/index.json");
               lcEnterLevelTextBox.resetState();
               loading=false;
               levelOverview=true;
@@ -2013,32 +2056,37 @@ void mouseClicked() {// when you click the mouse
             } catch(Throwable e) {//do nothings if loading fails
               e.printStackTrace();
             }
-            
-            level=new Level(mainIndex);//load the level
-            level.logicBoards.get(level.loadBoard).superTick();//run the level load board
+            LevelLoadContext context =  new LevelLoadContext((auth)-> author = auth, (index) -> currentStageIndex = index,players, (pos) -> {respawnX = (int)pos.x; respawnY = (int)pos.y;},(index)->respawnStage=index, (version) -> gameVersionCompatibilityCheck(version),g,Scale,(numCoins)->{
+                coins = new ArrayList<>();
+                for(int i=0;i<numCoins;i++){
+                  coins.add(false);
+                }
+              }, ()->coins,currentPlayer,(d)->e3DMode = d);
+            level=new Level(mainIndex,context);//load the level
+            level.logicBoards.get(level.loadBoard).superTick(new LogicComponentTickingContext(level.variables,level.groupProvider(),false,(d)->e3DMode=d,(sound)->level.sounds.get(sound)));//run the level load board
             if (level.multyplayerMode==2) {//set the number of players if in co-op mode
               currentNumberOfPlayers=level.maxPLayers;
             }
             return;
           }
           
-          if (lc_backButton.isMouseOver()) {//back button
+          if (lc_backButton.isMouseOver(mouseX,mouseY)) {//back button
             startup=true;
             loading=false;
             lcEnterLevelTextBox.resetState();
           }
           
-          if (lc_openLevelsFolder.isMouseOver()) {//open folder button
+          if (lc_openLevelsFolder.isMouseOver(mouseX,mouseY)) {//open folder button
             openLevelCreatorLevelsFolder();
           }
         }
         
         if (newLevel) {//if creating a new level
-          lcEnterLevelTextBox.mouseClicked();
-          if (lcNewLevelButton.isMouseOver()) {//create button
+          lcEnterLevelTextBox.mouseClicked(mouseX,mouseY);
+          if (lcNewLevelButton.isMouseOver(mouseX,mouseY)) {//create button
             new_name = lcEnterLevelTextBox.getContence();
             newLevel=false;
-            rootPath=appdata+"/CBi-games/skinny mann level creator/levels/"+new_name;
+            Util.rootPath=appdata+"/CBi-games/skinny mann level creator/levels/"+new_name;
             JSONArray mainIndex=new JSONArray();//set up a new level
             JSONObject terain = new JSONObject();//create all the basic into nessarry for a new level
             terain.setInt("level_id", (int)(Math.random()*1000000000%999999999));
@@ -2053,19 +2101,25 @@ void mouseClicked() {// when you click the mouse
             terain.setString("author", author);
             mainIndex.setJSONObject(0, terain);//put that info into a JOSN Array
             levelOverview=true;
-            level=new Level(mainIndex);//load that new level
-            level.save(true);//save the level to disc
+            LevelLoadContext context = new LevelLoadContext((auth)-> author = auth, (index) -> currentStageIndex = index,players, (pos) -> {respawnX = (int)pos.x; respawnY = (int)pos.y;},(index)->respawnStage=index, (version) -> gameVersionCompatibilityCheck(version),g,Scale,(numCoins)->{
+                coins = new ArrayList<>();
+                for(int i=0;i<numCoins;i++){
+                  coins.add(false);
+                }
+              }, ()->coins,currentPlayer,(d)->e3DMode = d);
+            level=new Level(mainIndex,context);//load that new level
+            level.save(true,version);//save the level to disc
             lcEnterLevelTextBox.resetState();
             return;
           }
           
-          if (lc_backButton.isMouseOver()) {//back button
+          if (lc_backButton.isMouseOver(mouseX,mouseY)) {//back button
             startup=true;
             newLevel=false;
             lcEnterLevelTextBox.resetState();
           }
           
-          if (lc_openLevelsFolder.isMouseOver()) {//open folder button
+          if (lc_openLevelsFolder.isMouseOver(mouseX,mouseY)) {//open folder button
             openLevelCreatorLevelsFolder();
           }
         }
@@ -2079,7 +2133,7 @@ void mouseClicked() {// when you click the mouse
 
 
         if (levelOverview) {//if on level overview
-          if (newStage.isMouseOver()) {//if the new file button is clicked
+          if (newStage.isMouseOver(mouseX,mouseY)) {//if the new file button is clicked
             levelOverview=false;
             newFile=true;
             lcNewFileTextBox.setContence("");
@@ -2093,28 +2147,28 @@ void mouseClicked() {// when you click the mouse
             }
           }
 
-          if (overview_saveLevel.isMouseOver()) {//save button in the level overview
+          if (overview_saveLevel.isMouseOver(mouseX,mouseY)) {//save button in the level overview
             System.out.println("saving level");
-            level.save(true);
+            level.save(true,version);
             gmillis=millis()+400;//glitch effect
             System.out.println("save complete");
           }
           
-          if (help.isMouseOver()) {//help button in the level overview
+          if (help.isMouseOver(mouseX,mouseY)) {//help button in the level overview
             link("https://youtu.be/Ufn94mrjz8s");//tutorial video
           }
           
           if (overviewSelection!=-1) {//if something is selected
             if (overviewSelection<level.stages.size()) {//if the selection is in rage of the stages
               if (level.stages.get(overviewSelection).type.equals("stage")) {//if the selected thing is a stage
-                if (edditStage.isMouseOver()) {//eddit stage button
+                if (edditStage.isMouseOver(mouseX,mouseY)) {//eddit stage button
                   editingStage=true;
                   levelOverview=false;
                   currentStageIndex=overviewSelection;
                   respawnStage=currentStageIndex;
                 }
 
-                if (setMainStage.isMouseOver()) {//set main stage button
+                if (setMainStage.isMouseOver(mouseX,mouseY)) {//set main stage button
                   level.mainStage=overviewSelection;
                   background(0);
                   settingPlayerSpawn=true;
@@ -2127,7 +2181,7 @@ void mouseClicked() {// when you click the mouse
               }
               
               if (level.stages.get(overviewSelection).type.equals("3Dstage")) {//if the selected thing is a 3D stage
-                if (edditStage.isMouseOver()) {//eddit button
+                if (edditStage.isMouseOver(mouseX,mouseY)) {//eddit button
                   editingStage=true;
                   levelOverview=false;
                   currentStageIndex=overviewSelection;
@@ -2137,7 +2191,7 @@ void mouseClicked() {// when you click the mouse
             }//end if if selection is in range of the stages
             
             if (overviewSelection>=level.stages.size()+level.sounds.size()) {//if the selecion is in the logic board range
-              if (edditStage.isMouseOver()) {//eddit button
+              if (edditStage.isMouseOver(mouseX,mouseY)) {//eddit button
                 levelOverview=false;
                 editinglogicBoard=true;
                 logicBoardIndex=overviewSelection-(level.stages.size()+level.sounds.size());
@@ -2147,28 +2201,28 @@ void mouseClicked() {// when you click the mouse
             }
           }//end of if something is selected
 
-          if (filesScrole>0&&overviewUp.isMouseOver()){//scroll up button
+          if (filesScrole>0&&overviewUp.isMouseOver(mouseX,mouseY)){//scroll up button
             filesScrole--;
           }
-          if (filesScrole+11<level.stages.size()+level.sounds.size()+level.logicBoards.size()&&overviewDown.isMouseOver()){//scroll down button
+          if (filesScrole + 11 < level.stages.size() + level.sounds.size() + level.logicBoards.size() && overviewDown.isMouseOver(mouseX,mouseY)){//scroll down button
             filesScrole++;
           }
 
-          if (lcOverviewExitButton.isMouseOver()) {//exit level creator button
+          if (lcOverviewExitButton.isMouseOver(mouseX,mouseY)) {//exit level creator button
             levelOverview=false;
             exitLevelCreator=true;
           }
         }//end of level overview
 
         if (newFile) {//if on the new file page
-          lcNewFileTextBox.mouseClicked();//process clicks on the text box
-          if (newFileBack.isMouseOver()) {//back button
+          lcNewFileTextBox.mouseClicked(mouseX,mouseY);//process clicks on the text box
+          if (newFileBack.isMouseOver(mouseX,mouseY)) {//back button
             levelOverview=true;
             newFile=false;
             lcNewFileTextBox.resetState();
           }
 
-          if (newFileCreate.isMouseOver()) {//create button
+          if (newFileCreate.isMouseOver(mouseX,mouseY)) {//create button
             if (lcNewFileTextBox.getContence().isEmpty()) {//if no name has been entered
               return;
             }
@@ -2179,7 +2233,7 @@ void mouseClicked() {// when you click the mouse
               String pathSegments[]=fileToCoppyPath.split("/|\\\\");//split the file path at directory seperator
               try {//attempt to coppy the file
                 System.out.println("attempting to coppy file");
-                java.nio.file.Files.copy(new File(fileToCoppyPath).toPath(), new File(rootPath+"/"+pathSegments[pathSegments.length-1]).toPath());
+                java.nio.file.Files.copy(new File(fileToCoppyPath).toPath(), new File(Util.rootPath+"/"+pathSegments[pathSegments.length-1]).toPath());
               } catch(IOException i) {
                 i.printStackTrace();
                 return;
@@ -2188,7 +2242,7 @@ void mouseClicked() {// when you click the mouse
               String newFileName = lcNewFileTextBox.getContence();
               level.sounds.put(newFileName, new StageSound(newFileName, "/"+pathSegments[pathSegments.length-1],newSoundAsNarration));//add the sound to the level
               System.out.println("saving level");
-              level.save(true);//save the level
+              level.save(true,version);//save the level
               gmillis=millis()+400;///glitch effect
               System.out.println("save complete"+gmillis);
               newFile=false;//return back to the obverview
@@ -2212,24 +2266,24 @@ void mouseClicked() {// when you click the mouse
           }
           
           if (newFileType.equals("sound")) {
-            if (chooseFileButton.isMouseOver()) {//choose file button for when the type is sound
+            if (chooseFileButton.isMouseOver(mouseX,mouseY)) {//choose file button for when the type is sound
               selectInput("select audio file: .WAV .AIF .MP3:", "fileSelected");//open file selection diaglog
             }
-            if(lc_newSoundAsSoundButton.isMouseOver()){//sound button
+            if(lc_newSoundAsSoundButton.isMouseOver(mouseX,mouseY)){//sound button
               newSoundAsNarration=false;
             }
-            if(lc_newSoundAsNarrationButton.isMouseOver()){//narration button
+            if(lc_newSoundAsNarrationButton.isMouseOver(mouseX,mouseY)){//narration button
               newSoundAsNarration=true;
             }
           }
 
-          if (new3DStage.isMouseOver()) {//3D stage button
+          if (new3DStage.isMouseOver(mouseX,mouseY)) {//3D stage button
             newFileType="3D";
           }
-          if (new2DStage.isMouseOver()) {//2D stage Button
+          if (new2DStage.isMouseOver(mouseX,mouseY)) {//2D stage Button
             newFileType="2D";
           }
-          if (addSound.isMouseOver()) {//sound type buttpn
+          if (addSound.isMouseOver(mouseX,mouseY)) {//sound type buttpn
             newFileType="sound";
           }
         }
@@ -2245,7 +2299,7 @@ void mouseClicked() {// when you click the mouse
           if (overviewSelection!=-1) {//if something is selected
             if (overviewSelection<level.stages.size()) {//if the selection is in rage of the stages
               if (level.stages.get(overviewSelection).type.equals("stage")||level.stages.get(overviewSelection).type.equals("3Dstage")) {//if the selected thing is a valid destination stage
-                if (selectStage.isMouseOver()) {//if the select stagge button is clicked
+                if (selectStage.isMouseOver(mouseX,mouseY)) {//if the select stagge button is clicked
                   editingStage=true;//go to that stage
                   levelOverview=false;
                   drawingPortal2=false;
@@ -2256,15 +2310,15 @@ void mouseClicked() {// when you click the mouse
               }
             }//end of if in stage range
           }
-          if (filesScrole>0&&overviewUp.isMouseOver())//scroll up button
+          if (filesScrole>0&&overviewUp.isMouseOver(mouseX,mouseY))//scroll up button
             filesScrole--;
-          if (filesScrole+11<level.stages.size()+level.sounds.size()&&overviewDown.isMouseOver())//scroll down button
+          if (filesScrole + 11 < level.stages.size() + level.sounds.size() && overviewDown.isMouseOver(mouseX,mouseY))//scroll down button
             filesScrole++;
         }//end of drawing portal 2
 
         if (creatingNewBlueprint) {//if creating a new blueprint
-          lcEnterLevelTextBox.mouseClicked();//handle text box clicks
-          if (createBlueprintGo.isMouseOver()) {//create button
+          lcEnterLevelTextBox.mouseClicked(mouseX,mouseY);//handle text box clicks
+          if (createBlueprintGo.isMouseOver(mouseX,mouseY)) {//create button
             new_name = lcEnterLevelTextBox.getContence();
             if (new_name!=null&&!new_name.equals("")) {//if something was entered
               if(newBlueprintIs3D){
@@ -2277,30 +2331,30 @@ void mouseClicked() {// when you click the mouse
               editingBlueprint=true;
               camPos=-640;
               camPosY=360;
-              rootPath=System.getenv("appdata")+"/CBi-games/skinny mann level creator/blueprints";
+              Util.rootPath = appdata + "/CBi-games/skinny mann level creator/blueprints";
               
             }//end of name was enterd
           }//end of create button
-          if (lc_backButton.isMouseOver()) {
+          if (lc_backButton.isMouseOver(mouseX,mouseY)) {
             startup=true;
             creatingNewBlueprint=false;
             lcEnterLevelTextBox.resetState();
           }
-          if (new3DStage.isMouseOver()) {//buttons to set type
+          if (new3DStage.isMouseOver(mouseX,mouseY)) {//buttons to set type
             newBlueprintIs3D=true;
           }
-          if (new2DStage.isMouseOver()) {
+          if (new2DStage.isMouseOver(mouseX,mouseY)) {
             newBlueprintIs3D=false;
           }
         }//end of creating new bluepint
 
         if (loadingBlueprint) {//if loading blueprint
-        lcEnterLevelTextBox.mouseClicked();
-          if (createBlueprintGo.isMouseOver()) {//load button
+        lcEnterLevelTextBox.mouseClicked(mouseX,mouseY);
+          if (createBlueprintGo.isMouseOver(mouseX,mouseY)) {//load button
           new_name = lcEnterLevelTextBox.getContence();
             if (new_name!=null&&!new_name.equals("")) {//if something was entered
-              rootPath = appdata + "/CBi-games/skinny mann level creator/blueprints";
-              workingBlueprint = new Stage(loadJSONArray(rootPath+"/"+new_name+".json"));//load the blueprint
+              Util.rootPath = appdata + "/CBi-games/skinny mann level creator/blueprints";
+              workingBlueprint = new Stage(loadJSONArray(Util.rootPath+"/"+new_name+".json"));//load the blueprint
               lcEnterLevelTextBox.resetState();
               loadingBlueprint = false;
               editingBlueprint = true;
@@ -2308,7 +2362,7 @@ void mouseClicked() {// when you click the mouse
               camPosY = 360;
             }//end of thing were entered
           }//end of load button
-          if (lc_backButton.isMouseOver()) {//back button
+          if (lc_backButton.isMouseOver(mouseX,mouseY)) {//back button
             startup=true;
             loadingBlueprint=false;
             lcEnterLevelTextBox.resetState();
@@ -2322,12 +2376,13 @@ void mouseClicked() {// when you click the mouse
             Function<LogicCompoentnPlacementContext,LogicComponent> constructor = LogicComponentRegistry.getPlacementConstructor(currentlyPlaceing);//get the object constructor
             if(constructor != null){
               level.logicBoards.get(logicBoardIndex).components.add(constructor.apply(placementContext));//create the new compoentn and add it to the logic board
+              level.logicBoards.get(logicBoardIndex).components.get(level.logicBoards.get(logicBoardIndex).components.size()-1).commonInit(Scale,g);
             }
           }
           
           if (deleteing) {//if deleteing componetns
             for (int i=0; i< level.logicBoards.get(logicBoardIndex).components.size(); i++) {//loop through all the components on this board
-              if (level.logicBoards.get(logicBoardIndex).components.get(i).button.isMouseOver()) {//if the mouse was over this one
+              if (level.logicBoards.get(logicBoardIndex).components.get(i).button.isMouseOver(mouseX,mouseY)) {//if the mouse was over this one
                 level.logicBoards.get(logicBoardIndex).remove(i);//delete it
                 return;
               }
@@ -2336,7 +2391,7 @@ void mouseClicked() {// when you click the mouse
           
           if (selecting) {//if selecting componentss
             for (int i=0; i< level.logicBoards.get(logicBoardIndex).components.size(); i++) {//loop through all the components on this board
-              if (level.logicBoards.get(logicBoardIndex).components.get(i).button.isMouseOver()) {//if the mouse was over this one
+              if (level.logicBoards.get(logicBoardIndex).components.get(i).button.isMouseOver(mouseX,mouseY)) {//if the mouse was over this one
                 selectedIndex=i;//set this one as selected
               }
             }
@@ -2352,14 +2407,14 @@ void mouseClicked() {// when you click the mouse
         }
         
         if (exitLevelCreator) {//if on the exiting level creator 
-          if (lc_exitConfirm.isMouseOver()) {//exit button
+          if (lc_exitConfirm.isMouseOver(mouseX,mouseY)) {//exit button
             exitLevelCreator=false;
             levelCreator=false;
             inGame=false;
             menue=true;
           }
 
-          if (lc_exitCancle.isMouseOver()) {//cancle exit button
+          if (lc_exitCancle.isMouseOver(mouseX,mouseY)) {//cancle exit button
             exitLevelCreator=false;
             levelOverview=true;
           }
@@ -2476,7 +2531,7 @@ void keyPressed() {// when a key is pressed
         }
         
         if (settingsMenue.equals("outher")) {//if the setting tab is other
-          defaultAuthorNameTextBox.keyPressed();//process the text box
+          defaultAuthorNameTextBox.keyPressed(keyCode,key);//process the text box
           if(!defaultAuthorNameTextBox.getContence().equals(defaultAuthor)){//change the default author if it has changed
             String newName =  defaultAuthorNameTextBox.getContence();
             
@@ -2510,8 +2565,8 @@ void keyPressed() {// when a key is pressed
           Menue="main";
         }
         //handle typing in the text boxes
-        multyPlayerNameTextBox.keyPressed();
-        multyPlayerPortTextBox.keyPressed();
+        multyPlayerNameTextBox.keyPressed(keyCode,key);
+        multyPlayerPortTextBox.keyPressed(keyCode,key);
       }
       
       if (Menue.equals("start join")) {//if on the setting up joining menu
@@ -2520,9 +2575,9 @@ void keyPressed() {// when a key is pressed
           Menue="main";
         }
         //hanlde typing in the text boxes
-        multyPlayerNameTextBox.keyPressed();
-        multyPlayerPortTextBox.keyPressed();
-        multyPlayerIpTextBox.keyPressed();
+        multyPlayerNameTextBox.keyPressed(keyCode,key);
+        multyPlayerPortTextBox.keyPressed(keyCode,key);
+        multyPlayerIpTextBox.keyPressed(keyCode,key);
       }
     }
     
@@ -2541,12 +2596,12 @@ void keyPressed() {// when a key is pressed
       }
       
       if(loading || newLevel || creatingNewBlueprint || loadingBlueprint){//if on any of the loading / new setup screens
-        lcEnterLevelTextBox.keyPressed();//handle typing in that text box
+        lcEnterLevelTextBox.keyPressed(keyCode,key);//handle typing in that text box
       }
 
       
       if (newFile) {//if new file
-        lcNewFileTextBox.keyPressed();//hanle typing in that text box
+        lcNewFileTextBox.keyPressed(keyCode,key);//hanle typing in that text box
       }
 
       if (startup) {//if on the main menue
@@ -2674,11 +2729,11 @@ void keyReleased() {//when you release a key
 
     if (levelCreator) {//when in the level creator
       if(loading || newLevel || creatingNewBlueprint || loadingBlueprint){//when on one of the new / loading screens
-        lcEnterLevelTextBox.keyReleased();//process key releases for that text box
+        lcEnterLevelTextBox.keyReleased(keyCode);//process key releases for that text box
       }
       
       if(newFile){//if adding something new to the stage
-        lcNewFileTextBox.keyReleased();//process key release for that text box
+        lcNewFileTextBox.keyReleased(keyCode);//process key release for that text box
       }
       if (!simulating || editinglogicBoard || e3DMode) {//this seems to be for the logic boards as the pervous section hanldes all insatces of being in the stage editor
         if (keyCode==37) {//if LEFT ARROW released
@@ -2720,19 +2775,19 @@ void keyReleased() {//when you release a key
     if(menue){//if in a menu
       if (Menue.equals("settings")) {//if that menu is settings
         if (settingsMenue.equals("outher")) {//if the setting tab is other
-          defaultAuthorNameTextBox.keyReleased();//process key releases for the default author text box
+          defaultAuthorNameTextBox.keyReleased(keyCode);//process key releases for the default author text box
         }
       }
       //process key releases on the text boxes for the start multyplayer screeness
       if (Menue.equals("start host")) {
-        multyPlayerNameTextBox.keyReleased();
-        multyPlayerPortTextBox.keyReleased();
+        multyPlayerNameTextBox.keyReleased(keyCode);
+        multyPlayerPortTextBox.keyReleased(keyCode);
       }
       
       if (Menue.equals("start join")) {
-        multyPlayerNameTextBox.keyReleased();
-        multyPlayerPortTextBox.keyReleased();
-        multyPlayerIpTextBox.keyReleased();
+        multyPlayerNameTextBox.keyReleased(keyCode);
+        multyPlayerPortTextBox.keyReleased(keyCode);
+        multyPlayerIpTextBox.keyReleased(keyCode);
       }
     }
   } catch(Throwable e) {//if an error occors
@@ -2747,7 +2802,7 @@ void keyTyped(){
   if(menue){//if in a menu
     if (Menue.equals("settings")) {//if that menu is settings
       if (settingsMenue.equals("outher")) {//if the setting tab is other
-        defaultAuthorNameTextBox.keyTyped();//process key typing for the default euthor text box
+        defaultAuthorNameTextBox.keyTyped(key);//process key typing for the default euthor text box
         if(!defaultAuthorNameTextBox.getContence().equals(defaultAuthor)){//save the new name if a change was made
           String newName =  defaultAuthorNameTextBox.getContence();
           
@@ -2763,23 +2818,23 @@ void keyTyped(){
     }
     //process typing on the text boxes for the start multyplayer screens
     if (Menue.equals("start host")) {
-      multyPlayerNameTextBox.keyTyped();
-      multyPlayerPortTextBox.keyTyped();
+      multyPlayerNameTextBox.keyTyped(key);
+      multyPlayerPortTextBox.keyTyped(key);
     }
     if (Menue.equals("start join")) {
-      multyPlayerNameTextBox.keyTyped();
-      multyPlayerPortTextBox.keyTyped();
-      multyPlayerIpTextBox.keyTyped();
+      multyPlayerNameTextBox.keyTyped(key);
+      multyPlayerPortTextBox.keyTyped(key);
+      multyPlayerIpTextBox.keyTyped(key);
     }
   }
   
   if(levelCreator){//if in the level creator
     if(loading || newLevel || creatingNewBlueprint || loadingBlueprint){//if on the new / load screens
-      lcEnterLevelTextBox.keyTyped();//hanld typing for that text box
+      lcEnterLevelTextBox.keyTyped(key);//hanld typing for that text box
     }
     
     if(newFile){//if adding a new file to a level
-      lcNewFileTextBox.keyTyped();//hanle typing for that text box
+      lcNewFileTextBox.keyTyped(key);//hanle typing for that text box
     }
   }
 }
@@ -2793,19 +2848,19 @@ void mouseDragged() {
       if (Menue.equals("settings")) {     //if that menue is settings
         //hanle dragging arround all the sliders in the settings menu
         if (settingsMenue.equals("game play")) {
-          verticleEdgeScrollSlider.mouseDragged();
-          horozontalEdgeScrollSlider.mouseDragged();
-          fovSlider.mouseDragged();
-          if (horozontalEdgeScrollSlider.button.isMouseOver()) {
+          verticleEdgeScrollSlider.mouseDragged(mouseX,mouseY);
+          horozontalEdgeScrollSlider.mouseDragged(mouseX,mouseY);
+          fovSlider.mouseDragged(mouseX,mouseY);
+          if (horozontalEdgeScrollSlider.button.isMouseOver(mouseX,mouseY)) {
             settings.setScrollHorozontal((int)horozontalEdgeScrollSlider.getValue(),false);
             settings.save();
           }
 
-          if (verticleEdgeScrollSlider.button.isMouseOver()) {
+          if (verticleEdgeScrollSlider.button.isMouseOver(mouseX,mouseY)) {
               settings.setScrollVertical((int)verticleEdgeScrollSlider.getValue(),false);
               settings.save();
           }
-          if(fovSlider.button.isMouseOver()){
+          if(fovSlider.button.isMouseOver(mouseX,mouseY)){
             settings.setFOV(fovSlider.getValue(),false);
             settings.save();
           }
@@ -2813,24 +2868,33 @@ void mouseDragged() {
         
         if (settingsMenue.equals("sound")) {
             
-          musicVolumeSlider.mouseDragged();
-          SFXVolumeSlider.mouseDragged();
-          narrationVolumeSlider.mouseDragged();
+          musicVolumeSlider.mouseDragged(mouseX,mouseY);
+          SFXVolumeSlider.mouseDragged(mouseX,mouseY);
+          narrationVolumeSlider.mouseDragged(mouseX,mouseY);
           
-          if (musicVolumeSlider.button.isMouseOver()) {
+          if (musicVolumeSlider.button.isMouseOver(mouseX,mouseY)) {
             settings.setSoundMusicVolume(musicVolumeSlider.getValue()/100.0,false);
             soundHandler.setMusicVolume(settings.getSoundMusicVolume());
             settings.save();
           }
-          if (SFXVolumeSlider.button.isMouseOver()) {
+          if (SFXVolumeSlider.button.isMouseOver(mouseX,mouseY)) {
             settings.setSoundSoundVolume(SFXVolumeSlider.getValue()/100.0,false);
             soundHandler.setSoundsVolume(settings.getSoundSoundVolume());
             settings.save();
           }
-          if (narrationVolumeSlider.button.isMouseOver()) {
+          if (narrationVolumeSlider.button.isMouseOver(mouseX,mouseY)) {
             settings.setSoundNarrationVolume(narrationVolumeSlider.getValue()/100.0,false);
             soundHandler.setNarrationVolume(settings.getSoundNarrationVolume());
             settings.save();
+          }
+        }
+
+        if (settingsMenue.equals("display")) {
+          fpsSlider.mouseDragged(mouseX,mouseY);
+          if(fpsSlider.button.isMouseOver(mouseX,mouseY)){
+            settings.setTargetFrameRate((int)fpsSlider.getValue(),false);
+            settings.save();
+            updateFPS = true;//set the game's frame rate
           }
         }
       }
@@ -2845,18 +2909,18 @@ void updateSettingsFromSliderValues(){
   settings.setScrollVertical((int)verticleEdgeScrollSlider.getValue(),false);
 
 
-  
+
 
   settings.setSoundMusicVolume(musicVolumeSlider.getValue()/100.0,false);
   soundHandler.setMusicVolume(settings.getSoundMusicVolume());
 
-  
+
   settings.setSoundSoundVolume(SFXVolumeSlider.getValue()/100.0,false);
   soundHandler.setSoundsVolume(settings.getSoundSoundVolume());
 
   settings.setSoundNarrationVolume(narrationVolumeSlider.getValue()/100.0,false);
   soundHandler.setNarrationVolume(settings.getSoundNarrationVolume());
-  
+
   settings.setFOV(fovSlider.getValue(),false);
 
 }
@@ -2877,10 +2941,20 @@ void loadLevel(String path) {
   soundHandler.dumpLS();//unload any sounds from the prevous level and let them be garbage collected
   try {
     reachedEnd=false;
-    rootPath=path;//load the level
-    JSONArray mainIndex=loadJSONArray(rootPath+"/index.json");
-    level=new Level(mainIndex);
-    level.logicBoards.get(level.loadBoard).superTick();//run the load logic board
+    if(!new File(path).isAbsolute()){
+      path = sketchPath()+"/"+path;
+    }
+    Util.rootPath=path;//load the level
+    System.out.println(path);
+    JSONArray mainIndex=loadJSONArray(Util.rootPath+"/index.json");
+    LevelLoadContext context = new LevelLoadContext((auth)-> author = auth, (index) -> currentStageIndex = index,players, (pos) -> {respawnX = (int)pos.x; respawnY = (int)pos.y;},(index)->respawnStage=index, (version) -> gameVersionCompatibilityCheck(version),g,Scale,(numCoins)->{
+        coins = new ArrayList<>();
+        for(int i=0;i<numCoins;i++){
+          coins.add(false);
+        }
+      }, ()->coins,currentPlayer,(d)->e3DMode = d);
+    level=new Level(mainIndex,context);
+    level.logicBoards.get(level.loadBoard).superTick(new LogicComponentTickingContext(level.variables,level.groupProvider(),false,(d)->e3DMode=d,(sound)->level.sounds.get(sound)));//run the load logic board
     startTime = millis();
   } catch(Throwable e) {
     handleError(e);
@@ -2936,7 +3010,7 @@ void mousePressed() {
         if (connectingLogic) {//if connecting logic terminals
           LogicBoard board=level.logicBoards.get(logicBoardIndex);//get the current logic board
           for (int i=0; i<board.components.size(); i++) {//check all the terminals to see if the mouse if over any of them
-            float[] nodePos=board.components.get(i).getTerminalPos(2);
+            float[] nodePos=board.components.get(i).getTerminalPos(2,camPos,camPosY);
             if (Math.sqrt(Math.pow(nodePos[0]-mouseX/Scale, 2)+Math.pow(nodePos[1]-mouseY/Scale, 2))<=10) {
               connecting=true;//if the mouse is over any of them, then set this as the one to start connecting from
               connectingFromIndex=i;
@@ -2948,7 +3022,7 @@ void mousePressed() {
         if (moveLogicComponents) {//if moving logic components
           LogicBoard board=level.logicBoards.get(logicBoardIndex);//get the logic board
           for (int i=0; i<board.components.size(); i++) {//check if the mouse of over a component
-            if (board.components.get(i).button.isMouseOver()) {
+            if (board.components.get(i).button.isMouseOver(mouseX,mouseY)) {
               movingLogicIndex=i;//if so then set this one as the one that is being moved
               movingLogicComponent=true;
               return;
@@ -2970,7 +3044,7 @@ void mousePressed() {
         for (int i=0; i<5000; i++) {//ray cast from the camera
           Point3D testPoint=genMousePoint(i);
           if(!(current3DTransformMode == 3 && ct instanceof Rotatable)){//if not rotate mmode
-            PVector center = ct.getCenter();//get the center position
+            PVector center = ct.getCenter(level.groupProvider());//get the center position
             //if the mouse was over one of the z-axis poles
             if (testPoint.x >= center.x-5 && testPoint.x <= center.x+5 && testPoint.y >= center.y-5 && testPoint.y <= center.y+5 && testPoint.z >= center.z+ct.getDepth()/2 && testPoint.z <= center.z+ct.getDepth()/2+60) {
               translateZaxis=true;
@@ -3011,7 +3085,7 @@ void mousePressed() {
         }
         
         if(current3DTransformMode==3 && ct instanceof Rotatable){//if in rotate mode
-            PVector center = ct.getCenter();//get the center of the object
+            PVector center = ct.getCenter(level.groupProvider());//get the center of the object
             float sze = sqrt(pow(ct.getWidth()/2,2)+pow(ct.getHeight()/2,2)+pow(ct.getDepth()/2,2))/28;//calculate the aproximage size value
             sze*=31;//scale factor to make the cyleners the right size
             Rotatable rota = (Rotatable)ct;//cast to a rotatable type
@@ -3099,7 +3173,7 @@ void mousePressed() {
         //2D Rotation
         if(current3DTransformMode==3 && ct instanceof Rotatable){//if rotating
           //prepair the visual center pos
-          PVector center = ct.getCenter();
+          PVector center = ct.getCenter(level.groupProvider());
           center.z=0;
           center.mult(Scale);
           center.x -= drawCamPosX*Scale;
@@ -3184,7 +3258,7 @@ void mouseReleased() {
           connecting=false;//stop more connecting
           LogicBoard board=level.logicBoards.get(logicBoardIndex);//get the current board
           for (int i=0; i<board.components.size(); i++) {//srech through all components in the current board
-            float[] nodePos1=board.components.get(i).getTerminalPos(0), nodePos2=board.components.get(i).getTerminalPos(1);//gets the positions of the terminals of the component
+            float[] nodePos1=board.components.get(i).getTerminalPos(0,camPos,camPosY), nodePos2=board.components.get(i).getTerminalPos(1,camPos,camPosY);//gets the positions of the terminals of the component
             if (Math.sqrt(Math.pow(nodePos1[0]-mouseX/Scale, 2)+Math.pow(nodePos1[1]-mouseY/Scale, 2))<=10) {//if the mmouse is over terminal 0
               for (int j=0; j<board.components.get(connectingFromIndex).connections.size(); j++) {//checkif the connection allready exsists
                 if (board.components.get(connectingFromIndex).connections.get(j)[0]==i&&board.components.get(connectingFromIndex).connections.get(j)[1]==0) {//if so then remove the connection
@@ -3321,9 +3395,14 @@ void drawSettings() {
     rez4k.draw();
     fullScreenOn.draw();
     fullScreenOff.draw();
+    fpsSlider.draw();
+
+    st_dsp_fpsNum.setText((int)settings.getTargetFPS()+"");
 
     fill(0);
     st_display.draw();
+    st_dsp_fpsNum.draw();
+    st_dsp_fps.draw();
   }//end of display settings
   
   if(settingsMenue.equals("sound")){//if on the sound tab
@@ -3341,13 +3420,19 @@ void drawSettings() {
     st_snd_narration.draw();
     st_snd_narrationVol.draw();
     st_snd_currentNarrationVolume.draw();
-    
+    st_snd_backendProcessing.draw();
+    st_snd_backendMinim.draw();
+    st_snd_soundBackend.draw();
+
     musicVolumeSlider.draw();
     SFXVolumeSlider.draw();
     narrationVolumeSlider.draw();
     
     narrationMode1.draw();
     narrationMode0.draw();
+
+    soundBackendProcessing.draw();
+    soundBackendMinim.draw();
   }
   if (settingsMenue.equals("outher")) {//if on the other tab
     fill(0);
@@ -3421,6 +3506,12 @@ void drawSettings() {
         chechMark(narrationMode0.x+narrationMode0.lengthX/2, narrationMode0.y+narrationMode0.lengthY/2);
       } else if (settings.getSoundNarrationMode()==1) {
         chechMark(narrationMode1.x+narrationMode1.lengthX/2, narrationMode1.y+narrationMode1.lengthY/2);
+      }
+
+      if(settings.getSoundBackend().equals("processing")){
+        chechMark(soundBackendProcessing.x+soundBackendProcessing.lengthX/2, soundBackendProcessing.y+soundBackendProcessing.lengthY/2);
+      } else if(settings.getSoundBackend().equals("minim")){
+        chechMark(soundBackendMinim.x+soundBackendMinim.lengthX/2, soundBackendMinim.y+soundBackendMinim.lengthY/2);
       }
     }
     if (settingsMenue.equals("outher")) {
@@ -3950,18 +4041,69 @@ void disEngageHUDPosition() {
 }
 
 /**Used to handel any uncought errors in a way that allows users to report issues.<br>
-Displays a window containing error information including the stack trace, then closes the program when then window is closed.
+Displays a window containing error information including the stack trace, then closes the program when then window is closed.<br>
+Also creates a crash report file contings the stack trace and addional debug info.
 @param e the unhandled error
 */
 void handleError(Throwable e) {
+  ArrayList<String> crashReport = new ArrayList<>();//crash report content
+  String stack = "";
+  crashReport.add("Oh shit it crashed!");
+  crashReport.add("");
+  crashReport.add("Heres where it failed:");
   System.err.println("an error occored but was intercepted");
   e.printStackTrace();
-  StackTraceElement[] elements = e.getStackTrace();
-  String stack="";
-  for (int ele=0; ele<elements.length; ele++) {//convert the stace trace elements inton a single string
-    stack+=elements[ele].toString()+"\n";
+  ByteArrayOutputStream stackTraceOut = new ByteArrayOutputStream();
+  PrintStream stackTracePrintStream = new PrintStream(stackTraceOut);
+  e.printStackTrace(stackTracePrintStream);
+  stackTracePrintStream.flush();
+  try {
+    stack = stackTraceOut.toString(StandardCharsets.UTF_8.name());
+  } catch (Throwable ignored){}
+  stack = stack.replaceAll("\t","    ");
+  stackTracePrintStream.close();
+  crashReport.add(stack);//add the stack trace to the crash report
+  crashReport.add("");
+  crashReport.add("");
+  crashReport.add("Operating system:");
+  if(platform == WINDOWS){
+    crashReport.add("WINDOWS");
+  } else if (platform == MACOS){
+    crashReport.add("MACOS");
+  } else if (platform == LINUX){
+    crashReport.add("LINUX");
+  } else {
+    crashReport.add("OTHER");
   }
-  stack+="\nyou may wish to take a screenshot of this window and resport this as an issue on github";
+  crashReport.add("OpenGL vendor:");
+  crashReport.add(PGraphicsOpenGL.OPENGL_VENDOR);
+  crashReport.add("OpenGL renderer:");
+  crashReport.add(PGraphicsOpenGL.OPENGL_RENDERER);
+  crashReport.add("OpenGL version:");
+  crashReport.add(PGraphicsOpenGL.OPENGL_VERSION);
+  crashReport.add("GLSL version:");
+  crashReport.add(PGraphicsOpenGL.GLSL_VERSION);
+  crashReport.add("OpenGL extensions:");
+  crashReport.add(PGraphicsOpenGL.OPENGL_EXTENSIONS);
+  crashReport.add("");
+  crashReport.add("");
+  crashReport.add("Java version:");
+  crashReport.add(System.getProperty("java.version"));
+  boolean saveSuccess = false;
+  String crashReportName = "Crash_Report_"+year()+"_"+month()+"_"+day()+"_"+hour()+minute()+second()+".txt";
+  try{//attempt to save the crash report
+    String reportPath = sketchPath()+"/crash_reports/";
+    new File(reportPath).mkdirs();//create the crashReport directoy
+    saveStrings(reportPath+crashReportName,crashReport.toArray(String[]::new));
+    saveSuccess=true;
+  } catch (Throwable t){}
+
+  stack+="\nyou may wish to take a screenshot of this window and resport this as an issue on github\n";
+  if(saveSuccess){
+    stack += "Crash report saved as: "+crashReportName;
+  } else {
+    stack += "failed to save crash report";
+  }
   JFrame jf=new JFrame();
   jf.setAlwaysOnTop(true);//make sure the error ends up on top of the game
   JOptionPane.showMessageDialog(jf, stack, e.toString(), JOptionPane.ERROR_MESSAGE);//show the error to the user
@@ -4019,22 +4161,6 @@ class GlitchBox{
   }
 }
 
-/**Give various classes static refrences to this class to make the function properly.<br>
-NOTE: we are going to get rid of this :tm:
-*/
-void sourceInitilize() {
-  Level.source=this;
-  Stage.source=this;
-  StageComponent.source=this;
-  LogicBoard.source=this;
-  CheckPoint.source=this;
-  StageSound.source=this;
-  LogicComponent.source=this;
-  Client.source=this;
-  Server.source=this;
-  Player.source=this;
-}
-
 /**Hanlde any errors that pop up in multyplayer netwiorking.<br>
 Show the disconnect screen with the reason for the disconnection.
 @param error The error that was thrown
@@ -4073,34 +4199,34 @@ void drawDevMenue() {
 /**Handles mouse clicks for the developer menu
 */
 void clickDevMenue() {
-  if (dev_main.isMouseOver()) {
+  if (dev_main.isMouseOver(mouseX,mouseY)) {
     Menue="main";
   }
-  if (dev_quit.isMouseOver()) {
+  if (dev_quit.isMouseOver(mouseX,mouseY)) {
     exit(1);
   }
-  if (dev_levels.isMouseOver()) {
+  if (dev_levels.isMouseOver(mouseX,mouseY)) {
     Menue="level select";
   }
-  if (dev_tutorial.isMouseOver()) {
+  if (dev_tutorial.isMouseOver(mouseX,mouseY)) {
     menue=false;
     tutorialMode=true;
     tutorialPos=0;
   }
-  if (dev_settings.isMouseOver()) {
+  if (dev_settings.isMouseOver(mouseX,mouseY)) {
     Menue="settings";
   }
-  if (dev_UGC.isMouseOver()) {
+  if (dev_UGC.isMouseOver(mouseX,mouseY)) {
     Menue="level select UGC";
     loadUGCList();
     UGC_lvl_indx=0;
     return;
   }
-  if (dev_multiplayer.isMouseOver()) {
+  if (dev_multiplayer.isMouseOver(mouseX,mouseY)) {
     Menue="multiplayer strart";
     return;
   }
-  if (dev_levelCreator.isMouseOver()) {
+  if (dev_levelCreator.isMouseOver(mouseX,mouseY)) {
     Menue="level select UGC";
     loadUGCList();
     UGC_lvl_indx=0;
@@ -4115,7 +4241,7 @@ void clickDevMenue() {
     levelCreator=true;
     return;
   }
-  if(dev_testLevel.isMouseOver()){//go to the test level by simulating human input very quickly to painlessly open the level
+  if(dev_testLevel.isMouseOver(mouseX,mouseY)){//go to the test level by simulating human input very quickly to painlessly open the level
     mouseButton = LEFT;
     mouseX = (int)(dev_levelCreator.x + dev_levelCreator.lengthX/2);
     mouseY = (int)(dev_levelCreator.y + dev_levelCreator.lengthY/2);
@@ -4213,9 +4339,9 @@ void programLoad() {
     //this init can only happen on the main render thread because it requires an open Gl context
     
     println("loading 3D coin modle");//load the 3D coin modle
-    coin3D=loadShape("data/modles/coin/tinker.obj");
+    Assets.coin3D=loadShape("data/modles/coin/tinker.obj");
     loadProgress++;
-    coin3D.scale(3);
+    Assets.coin3D.scale(3);
     
     //load the default author value
     defaultAuthorNameTextBox.setContence(settings.getDefaultAuthor());
@@ -4260,116 +4386,118 @@ void programLoad() {
     //load the list of music tracks
     String[] musicTracks=loadStrings("data/music/music.txt");
     for (int i=0; i<musicTracks.length; i++) {
-      soundBuilder.addMusic(musicTracks[i], 0);
+      soundBuilder.addMusic(sketchPath()+"/"+musicTracks[i], 0);
     }
     //load the list of global sounds
     String[] sfxTracks=loadStrings("data/sounds/sounds.txt");
     for (int i=0; i<sfxTracks.length; i++) {
-      soundBuilder.addSound(sfxTracks[i]);
+      soundBuilder.addSound(sketchPath()+"/"+sfxTracks[i]);
     }
-  
+
+    soundBuilder.setBackend(settings.getSoundBackend());
+
     int[] idcb = {0};//narration id call back array. used to get the id of the narration, will be set to out of the builder
     //register all the narrations for the tutorial
-    soundBuilder.addNarration("data/sounds/tutorial/T1a.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T1a.wav",idcb);
     tutorialNarration[0][0]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T2a.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T2a.wav",idcb);
     tutorialNarration[0][1]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T3.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T3.wav",idcb);
     tutorialNarration[0][2]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T4a.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T4a.wav",idcb);
     tutorialNarration[0][3]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T5a.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T5a.wav",idcb);
     tutorialNarration[0][4]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T6a.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T6a.wav",idcb);
     tutorialNarration[0][5]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T7.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T7.wav",idcb);
     tutorialNarration[0][6]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T8a.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T8a.wav",idcb);
     tutorialNarration[0][7]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T9a.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T9a.wav",idcb);
     tutorialNarration[0][8]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T10.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T10.wav",idcb);
     tutorialNarration[0][9]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T11.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T11.wav",idcb);
     tutorialNarration[0][10]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T12.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T12.wav",idcb);
     tutorialNarration[0][11]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T13.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T13.wav",idcb);
     tutorialNarration[0][12]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T14a.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T14a.wav",idcb);
     tutorialNarration[0][13]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T15.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T15.wav",idcb);
     tutorialNarration[0][14]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T16.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T16.wav",idcb);
     tutorialNarration[0][15]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T17.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T17.wav",idcb);
     tutorialNarration[0][16]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T1b.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T1b.wav",idcb);
     tutorialNarration[1][0]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T2b.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T2b.wav",idcb);
     tutorialNarration[1][1]=idcb[0];
    
-    soundBuilder.addNarration("data/sounds/tutorial/T3.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T3.wav",idcb);
     tutorialNarration[1][2]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T4b.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T4b.wav",idcb);
     tutorialNarration[1][3]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T5b.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T5b.wav",idcb);
     tutorialNarration[1][4]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T6b.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T6b.wav",idcb);
     tutorialNarration[1][5]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T7.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T7.wav",idcb);
     tutorialNarration[1][6]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T8b.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T8b.wav",idcb);
     tutorialNarration[1][7]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T9b.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T9b.wav",idcb);
     tutorialNarration[1][8]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T10.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T10.wav",idcb);
     tutorialNarration[1][9]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T11.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T11.wav",idcb);
     tutorialNarration[1][10]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T12.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T12.wav",idcb);
     tutorialNarration[1][11]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T13.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T13.wav",idcb);
     tutorialNarration[1][12]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T14b.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T14b.wav",idcb);
     tutorialNarration[1][13]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T15.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T15.wav",idcb);
     tutorialNarration[1][14]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T16.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T16.wav",idcb);
     tutorialNarration[1][15]=idcb[0];
     
-    soundBuilder.addNarration("data/sounds/tutorial/T17.wav",idcb);
+    soundBuilder.addNarration(sketchPath()+"/data/sounds/tutorial/T17.wav",idcb);
     tutorialNarration[1][16]=idcb[0];
     
     println("loading sounds");
@@ -4432,7 +4560,8 @@ void programLoad() {
     verticleEdgeScrollSlider.setValue(settings.getSrollVertical());
     horozontalEdgeScrollSlider.setValue(settings.getScrollHorozontal());
     fovSlider.setValue(degrees(settings.getFOV()));
-    
+    fpsSlider.setValue(settings.getTargetFPS());
+
     //load the boxes for the glitch effect
     String[] rawGlitchBoxes = loadStrings("data/glitch.txt");
     loadProgress++;
@@ -4540,7 +4669,10 @@ void  initButtons() {
   select_lvl_3 =new UiButton(ui, (600), (100), (200), (100), "lvl 3", -59135, -1791).setStrokeWeight( (10));
   select_lvl_4 =new UiButton(ui, (850), (100), (200), (100), "lvl 4", -59135, -1791).setStrokeWeight( (10));
   sdSlider=new UiButton(ui, (800), (50), (440), (30), 255, 0).setStrokeWeight( (5));
-  horozontalEdgeScrollSlider = new UiSlider(ui, 800, 50, 440, 30).setStrokeWeight(5).setColors(255, 0).showValue(false).setRounding(1).setMax(630).setMin(100);
+  //calculate what the max allowed value for the horozontal scrolling locatoin should be
+  float aspectRatio = (float)settings.getResolutionHorozontal() / settings.getResolutionVertical();
+  int hMax = (int)(aspectRatio * 720); // to get the real virtual edge of the screen, multiply the sapct ration by the virtual height of the screen. on 16:9 this should come out to 1280
+  horozontalEdgeScrollSlider = new UiSlider(ui, 800, 50, 440, 30).setStrokeWeight(5).setColors(255, 0).showValue(false).setRounding(1).setMax(hMax/2-10).setMin(100);
   disableFPS =new UiButton(ui, (1130), (50), (40), (40), 255, 0).setStrokeWeight( (5));
   enableFPS =new UiButton(ui, (1200), (50), (40), (40), 255, 0).setStrokeWeight( (5));
   disableDebug =new UiButton(ui, (1130), (120), (40), (40), 255, 0).setStrokeWeight( (5));
@@ -4558,6 +4690,7 @@ void  initButtons() {
   rez4k = new UiButton(ui, (1200), (50), (40), (40), 255, 0).setStrokeWeight(5);
   fullScreenOn = new UiButton(ui, (1200), (120), (40), (40), 255, 0).setStrokeWeight(5);
   fullScreenOff = new UiButton(ui, (1130), (120), (40), (40), 255, 0).setStrokeWeight(5);
+  fpsSlider = new UiSlider(ui, 800, 190, 440,30).setStrokeWeight(5).setColors(255, 0).showValue(false).setRounding(1).setMax(1000).setMin(10);
   vsdSlider =new UiButton(ui, (800), (120), (440), (30), 255, 0).setStrokeWeight( (5));
   MusicSlider=new UiButton(ui, (800), (190), (440), (30), 255, 0).setStrokeWeight( (5));
   SFXSlider=new UiButton(ui, (800), (260), (440), (30), 255, 0).setStrokeWeight( (5));
@@ -4573,6 +4706,8 @@ void  initButtons() {
   shadows0 = new UiButton(ui, 920, 190, 40, 40, 255, 0).setStrokeWeight(5);
   narrationMode1 =new UiButton(ui, (1200), (340), (40), (40), 255, 0).setStrokeWeight(5);
   narrationMode0 = new UiButton(ui, (1130), (340), (40), (40), 255, 0).setStrokeWeight(5);
+  soundBackendProcessing = new UiButton(ui, 1130, 420, 40, 40, 255, 0).setStrokeWeight(5);
+  soundBackendMinim = new UiButton(ui, 1200, 420, 40, 40, 255, 0).setStrokeWeight(5);
   select_lvl_UGC=new UiButton(ui, (350), (600), (200), (50), "UGC", -59135, -1791).setStrokeWeight( (10));
   UGC_open_folder=new UiButton(ui, (350), (600), (200), (50), "Open Folder", -59135, -1791).setStrokeWeight( (10));
   UGC_lvls_next=new UiButton(ui, (1030), (335), (200), (50), "Next", -59135, -1791).setStrokeWeight( (10));
@@ -4629,12 +4764,12 @@ void  initButtons() {
   multyplayerGo = new UiButton(ui, 640-100, 600, 200, 50, "GO", -59135, -1791).setStrokeWeight(10);
   multyplayerLeave = new UiButton(ui, 10, 660, 200, 50, "Leave", -59135, -1791).setStrokeWeight(10);
 
-  multyplayerSpeedrun = new Button(this, width*0.18125, height*0.916666, width*0.19296875, height*0.0694444444, "Speed Run", -59135, -1791).setStrokeWeight(10*Scale);
-  multyplayerCoop = new Button(this, width*0.38984375, height*0.916666, width*0.19375, height*0.0694444444, "co-op", -59135, -1791).setStrokeWeight(10*Scale);
-  multyplayerUGC = new Button(this, width*0.59921875, height*0.916666, width*0.19296875, height*0.0694444444, "UGC", -59135, -1791).setStrokeWeight(10*Scale);
-  multyplayerPlay = new Button(this, width*0.809375, height*0.916666, width*0.1828125, height*0.0694444444, "Play", -59135, -1791).setStrokeWeight(10*Scale);
-  increaseTime = new Button(this, width*0.80546875, height*0.7, width*0.03, width*0.03, "^", -59135, -1791).setStrokeWeight(5*Scale);
-  decreaseTime = new Button(this, width*0.96609375, height*0.7, width*0.03, width*0.03, "v", -59135, -1791).setStrokeWeight(5*Scale);
+  multyplayerSpeedrun = new Button(g, width*0.18125, height*0.916666, width*0.19296875, height*0.0694444444, "Speed Run", -59135, -1791).setStrokeWeight(10*Scale);
+  multyplayerCoop = new Button(g, width*0.38984375, height*0.916666, width*0.19375, height*0.0694444444, "co-op", -59135, -1791).setStrokeWeight(10*Scale);
+  multyplayerUGC = new Button(g, width*0.59921875, height*0.916666, width*0.19296875, height*0.0694444444, "UGC", -59135, -1791).setStrokeWeight(10*Scale);
+  multyplayerPlay = new Button(g, width*0.809375, height*0.916666, width*0.1828125, height*0.0694444444, "Play", -59135, -1791).setStrokeWeight(10*Scale);
+  increaseTime = new Button(g, width*0.80546875, height*0.7, width*0.03, width*0.03, "^", -59135, -1791).setStrokeWeight(5*Scale);
+  decreaseTime = new Button(g, width*0.96609375, height*0.7, width*0.03, width*0.03, "v", -59135, -1791).setStrokeWeight(5*Scale);
 
   newBlueprint=new UiButton(ui, 200, 500, 200, 80, "New Blueprint", #BB48ED, #4857ED).setStrokeWeight(10);
   loadBlueprint=new UiButton(ui, 800, 500, 200, 80, "Load Blueprint", #BB48ED, #4857ED).setStrokeWeight(10);
@@ -4738,7 +4873,7 @@ void  initButtons() {
   levelSelect2MenuButtonConfig.add(new ButtonInMenu(select_lvl_14, 1, 0));
   levelSelect2MenuButtonConfig.add(new ButtonInMenu(select_lvl_15, 2, 0));
   levelSelect2MenuButtonConfig.add(new ButtonInMenu(select_lvl_16, 3, 0));
-  
+
 
   pauseMenuButtonConfig.add(new ButtonInMenu(pauseResumeButton, 0, 0));
   pauseMenuButtonConfig.add(new ButtonInMenu(pauseOptionsButton, 0, 1));
@@ -4806,14 +4941,14 @@ void  initButtons() {
   //settingsOutherMenuConfig.add(new ButtonInMenu(SFXVolumeSlider, 2, 3));
 
   levelCompleteMenuConfig.add(new ButtonInMenu(levelCompleteScreenContinue,0,0));
-  
+
 
   for(int i=0;i<onScreenKeyboardButtons.length;i++){
     for(int j=0;j<onScreenKeyboardButtons[i].length;j++){
       onScreenKeyboardMenuConfig.add(new ButtonInMenu(onScreenKeyboardButtons[i][j],j,i));
     }
   }
-  
+
   buttonMenuConfigMapping.put("main",mainMenuButtonConfig);
   buttonMenuConfigMapping.put("level select",levelSelectMenuButtonConfig);
   buttonMenuConfigMapping.put("pause",pauseMenuButtonConfig);
@@ -4828,7 +4963,7 @@ void  initButtons() {
 
   //
   currentMenuConfig.set();
-  
+
   
   //===================================================
   //DO NOT EDIT THEESE LINES, EVER
@@ -4940,6 +5075,158 @@ void fileSelected(File selection) {
   }
 }
 
+/**Create a funcitonal client context object
+@return a new client context object
+*/
+ClientContext createClientContext(){
+  return new ClientContext(){
+    public void networkError(Throwable t){
+      ((skiny_mann)primaryWindow).networkError(t);
+    };
+    public boolean isHost(){
+      return isHost;
+    };
+    public Player[] getPlayers(){
+      return players;
+    };
+    public Level getLevel(){
+      return level;
+    };
+    public byte[] loadBytes(String file){
+      return primaryWindow.loadBytes(file);
+    };
+    public String getName(){
+      return name;
+    };
+    public void setName(String newName){
+      name = newName;
+    };
+    public ArrayList<Client> getClients(){
+      return clients;
+    };
+    public String getGameVersion(){
+      return version;
+    };
+    public boolean inGame(){
+      return inGame;
+    };
+    public void setIngame(boolean newInGame){
+      inGame = newInGame;
+    };
+    public boolean prevousInGame(){
+      return prevousInGame;
+    };
+    public String getMenu(){
+      return Menue;
+    };
+    public int getSessionTime(){
+      return sessionTime;
+    };
+    public boolean inMenu(){
+      return menue;
+    };
+    public LeaderBoard getLeaderBoard(){
+      return leaderBoard;
+    };
+    public boolean isLevelComplete(){
+      return level_complete;
+    };
+    public boolean devModeActive(){
+      return dev_mode;
+    };
+    public void setPlayerNames(ArrayList<String> names){
+      playerNames = names;
+    };
+    public void setCurrentPlayer(int playerIndex){
+      currentPlayer = playerIndex;
+    };
+    public void setSessionTime(int newTime){
+      sessionTime = newTime;
+    };
+    public void setSelectedLevelInfo(SelectedLevelInfo info){
+      multyplayerSelectedLevel = info;
+    };
+    public void loadLevel(String path){
+      ((skiny_mann)primaryWindow).loadLevel(path);
+    };
+    public void setBestTime(int time){
+      bestTime = time;
+    };
+    public int getBestTime(){
+      return bestTime;
+    };
+    public void loadUGCList(){
+      ((skiny_mann)primaryWindow).loadUGCList();
+    };
+    public ArrayList<String> getUGCLevelNames(){
+      return UGCNames;
+    };
+    public JSONArray loadJSONArray(String file){
+      return primaryWindow.loadJSONArray(file);
+    };
+    public String getAppdata(){
+      return appdata;
+    };
+    public String getLevelHash(String file){
+      return ((skiny_mann)primaryWindow).getLevelHash(file);
+    };
+    public void setInMenu(boolean state){
+      menue = true;
+    };
+    public void setMenu(String newMenu){
+      Menue = newMenu;
+    };
+    public void setTimerEndTime(int time){
+      timerEndTime = time;
+    };
+    public void setStartTime(int time){
+      startTime = time;
+    };
+    public void setPrevousInGame(boolean preIg){
+      prevousInGame = preIg;
+    };
+    public void setLeaderBoard(LeaderBoard newLeaderBoard){
+      leaderBoard = newLeaderBoard;
+    };
+    public void setRootPath(String path){
+      Util.rootPath = path;
+    };
+    public void setLevelComplete(boolean complete){
+      level_complete = complete;
+    };
+    public void setLevel(Level l){
+      level = l;
+    };
+    public boolean getEndReached(){
+      return reachedEnd;
+    };
+    public float random(int start,int end){
+      return primaryWindow.random(start,end);
+    };
+    public String getRootPath(){
+      return Util.rootPath;
+    };
+    public SelectedLevelInfo getMultyplayerSelectedLevel(){
+      return multyplayerSelectedLevel;
+    };
+    public int millis(){
+      return primaryWindow.millis();
+    };
+    public void saveBytes(String file, byte[] data){
+      primaryWindow.saveBytes(file,data);
+    };
+  };
+}
+
+/**Reload the coins in the current level
+*/
+void reloadCoins(){
+  coins = new ArrayList<>();
+  for(int i=0;i<level.numOfCoins;i++){
+    coins.add(false);
+  }
+}
+
 /**Initilize all scale managed text.<br>
 This is nessrray becuse text require the renderer to exsist to properly get set up
 */
@@ -4970,6 +5257,8 @@ void initText() {
   st_dsp_720 = new UiText(ui, "720", 920, 45, 20, LEFT, BOTTOM);
   st_dsp_fsYes = new UiText(ui, "yes", 1190, 115, 20, LEFT, BOTTOM);
   st_dsp_fsNo = new UiText(ui, "no", 1120, 115, 20, LEFT, BOTTOM);
+  st_dsp_fpsNum = new UiText(ui, "IDK",700,230,40,LEFT,BOTTOM);
+  st_dsp_fps = new UiText(ui, "Frame Rate", 40, 230, 40, LEFT, BOTTOM);
   st_display = new UiText(ui, "Display", 640, 0, 50, CENTER, TOP);
   st_sound = new UiText(ui, "Sound",640,0,50,CENTER,TOP);
   st_snd_narrationVol = new UiText(ui, "narration volume", 40, 250, 40, LEFT, BOTTOM);
@@ -4980,6 +5269,7 @@ void initText() {
   st_snd_SFXvol = new UiText(ui, "sounds volume", 40, 180, 40, LEFT, BOTTOM);
   st_o_3DShadow = new UiText(ui, "3D shadows", 40, 210, 40, LEFT, BOTTOM);
   st_snd_narration = new UiText(ui, "narration mode", 40, 380, 40, LEFT, BOTTOM);
+  st_snd_soundBackend = new UiText(ui, "Sound backend (requires restart)",40, 460, 40, LEFT, BOTTOM);
   st_o_yes = new UiText(ui, "yes", 1190, 45, 20, LEFT, BOTTOM);
   st_o_no = new UiText(ui, "no", 1120, 45, 20, LEFT, BOTTOM);
   st_o_shadowsOff    = new UiText(ui, "Off", 940, 175, 20, CENTER, CENTER);
@@ -4992,6 +5282,8 @@ void initText() {
   st_o_defaultAuthor = new UiText(ui,"Default Level Creator Author",40,350,40,LEFT,BOTTOM);
   st_snd_better = new UiText(ui, "better", 1190, 340, 20, LEFT, BOTTOM);
   st_snd_demonitized = new UiText(ui, "please don't\ndemonetize\nme youtube", 1070, 340, 20, LEFT, BOTTOM);
+  st_snd_backendProcessing = new UiText(ui, "Processing", 1090, 410, 20, LEFT, BOTTOM);
+  st_snd_backendMinim = new UiText(ui, "Minim", 1195, 410, 20, LEFT, BOTTOM);
   st_snd_currentMusicVolume = new UiText(ui, "V", 700, 110, 40, LEFT, BOTTOM);
   st_snd_currentSoundsVolume = new UiText(ui, "B", 700, 180, 40, LEFT, BOTTOM);
   st_other = new UiText(ui, "Outher", 640, 0, 50, CENTER, TOP);
@@ -5012,7 +5304,6 @@ void initText() {
   tut_toClose = new UiText(ui, "press C to close", 640, 698.4, 25, CENTER, CENTER);
   coinCountText = new UiText(ui, "coins: ", 0, 0, 50, LEFT, TOP);
   pa_title = new UiText(ui, "GAME PAUSED", 640, 100, 100, CENTER, BOTTOM);
-  logoText = new UiText(ui, "GAMES", 640, 600, 100, CENTER, CENTER);
   up_title = new UiText(ui, "UPDATE!!!", 640, 102.857, 50, CENTER, BASELINE);
   up_info = new UiText(ui, "A new version of this game has been released!!!", 640, 120, 20, CENTER, BASELINE);
   up_wait = new UiText(ui, "please wait", 640, 102.857, 50, CENTER, BASELINE);
@@ -5031,17 +5322,20 @@ void initText() {
   dbg_mspc = new UiText(ui, "mspc: V", 1275, 10, 10, RIGHT, TOP);
   dbg_playerX = new UiText(ui, "player X: V", 1275, 20, 10, RIGHT, TOP);
   dbg_playerY = new UiText(ui, "player Y: V", 1275, 30, 10, RIGHT, TOP);
-  dbg_vertvel = new UiText(ui, "player vertical velocity: V", 1275, 40, 10, RIGHT, TOP);
-  dbg_animationCD = new UiText(ui, "player animation Cooldown: V", 1275, 50, 10, RIGHT, TOP);
-  dbg_pose = new UiText(ui, "player pose: V", 1275, 60, 10, RIGHT, TOP);
-  dbg_camX = new UiText(ui, "camera x: V", 1275, 70, 10, RIGHT, TOP);
-  dbg_camY = new UiText(ui, "camera y: V", 1275, 80, 10, RIGHT, TOP);
-  dbg_tutorialPos = new UiText(ui, "tutorial position: V", 1275, 90, 10, RIGHT, TOP);
+  dbg_playerZ = new UiText(ui, "player Z: V", 1275, 40, 10, RIGHT, TOP);
+  dbg_vertvel = new UiText(ui, "player vertical velocity: V", 1275, 50, 10, RIGHT, TOP);
+  dbg_animationCD = new UiText(ui, "player animation Cooldown: V", 1275, 60, 10, RIGHT, TOP);
+  dbg_pose = new UiText(ui, "player pose: V", 1275, 70, 10, RIGHT, TOP);
+  dbg_camX = new UiText(ui, "camera x: V", 1275, 80, 10, RIGHT, TOP);
+  dbg_camY = new UiText(ui, "camera y: V", 1275, 90, 10, RIGHT, TOP);
+  dbg_tutorialPos = new UiText(ui, "tutorial position: V", 1275, 100, 10, RIGHT, TOP);
   game_displayText = new UiText(ui, "V", 640, 144, 200, CENTER, CENTER);
   lebelCompleteText = new UiText(ui, "LEVEL COMPLETE!!!", 200, 400, 100, LEFT, BOTTOM);
   settingPlayerSpawnText = new UiText(ui, "Select the spawn location of the player",640,72,35,CENTER,CENTER);
   narrationCaptionText = new UiText(ui,"*Narration in progress*",640,695,20,CENTER,BOTTOM);
-  dbg_ping = new UiText(ui,"Ping: N/A",1275,100,10,RIGHT,TOP);
+  dbg_ping = new UiText(ui,"Ping: N/A",1275,110,10,RIGHT,TOP);
+  dbg_stageIndex = new UiText(ui, "stage index: V",1275,120,10,RIGHT,TOP);
+  dbg_currentStageIndex = new UiText(ui, "current stage index: V",1275,130,10,RIGHT,TOP);;
   
   //DO NOT EDIT BELOW THIS LINE ON THE MAIN PROJECT!
   //===================================================
@@ -5124,7 +5418,7 @@ void handleControllerState() {
           handleNewMenuButtonSelection(currentMenuConfig.left(currentSelectedButton));
         }
       }
-      
+
       //check if the current menu config needs to be changed and chnage it if so
       ButtonMenuConfig screenConfig;
       if (Menue.equals("settings")) {
@@ -5140,7 +5434,7 @@ void handleControllerState() {
           currentMenuConfig=screenConfig;
         }
       }
-      
+
       if (tutorialMode&&!inGame&&gamepad.y()) {
           Menue="pause";
           inGame=true;

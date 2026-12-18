@@ -14,6 +14,9 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
   PVector verticies2D[] = new PVector[]{new PVector(),new PVector(),new PVector(),new PVector(),new PVector(),new PVector(),new PVector(),new PVector()};//8 long
   PVector center = new PVector();
   PVector prevoursGroupPos = new PVector();
+  /**a group cached for vertext position generation
+  */
+  private Group groupCache = new Group();
   
   private final PVector F_XNORM = new PVector(1,0,0), F_YNORM = new PVector(0,1,0), F_ZNORM = new PVector(0,0,1);
   /**Load a ground from saved JOSN data
@@ -97,12 +100,14 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
   }
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
+  @Override
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
+    groupCache = group;
     //if the group has been modified then recalculate the verticies
     if(group.xOffset != prevoursGroupPos.x || group.yOffset!=prevoursGroupPos.y || group.zOffset!=prevoursGroupPos.z){
       updateVerticies();
@@ -110,32 +115,35 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
       prevoursGroupPos.y = group.yOffset;
       prevoursGroupPos.z = group.zOffset;
     }
-    render.fill(ccolor);
+    context.render.fill(ccolor);
     if(!isRotated()){
       //draw a non rotated rect
-      render.rect(source.Scale*((x+group.xOffset)-source.drawCamPosX)-0.02f, source.Scale*((y+group.yOffset)+source.drawCamPosY)-0.02f, source.Scale*dx+0.04f, source.Scale*dy+0.04f);
+      PVector pos = context.scaleCoord(x+group.xOffset,y+group.yOffset);
+      context.render.rect(pos.x-0.02f, pos.y-0.02f, context.scale(dx)+0.04f, context.scale(dy)+0.04f);
     }else if(!isRotated3D()){
       //draw a 2D rotated rect
-      render.beginShape(PConstants.QUAD);
-      Util.shapeVertex(render,verticies2D[0],-source.drawCamPosX,source.drawCamPosY,source.Scale);
-      Util.shapeVertex(render,verticies2D[7],-source.drawCamPosX,source.drawCamPosY,source.Scale);
-      Util.shapeVertex(render,verticies2D[6],-source.drawCamPosX,source.drawCamPosY,source.Scale);
-      Util.shapeVertex(render,verticies2D[1],-source.drawCamPosX,source.drawCamPosY,source.Scale);
-      render.endShape();
+      context.render.beginShape(PConstants.QUAD);
+      Util.shapeVertex(context.render,verticies2D[0],-context.cameraX(),context.cameraY(),context.scale());
+      Util.shapeVertex(context.render,verticies2D[7],-context.cameraX(),context.cameraY(),context.scale());
+      Util.shapeVertex(context.render,verticies2D[6],-context.cameraX(),context.cameraY(),context.scale());
+      Util.shapeVertex(context.render,verticies2D[1],-context.cameraX(),context.cameraY(),context.scale());
+      context.render.endShape();
     }else{
       //draw the 2D version of the 2D roatated box
-      verts2Box(render,verticies2D,-source.drawCamPosX,source.drawCamPosY,source.Scale);
+      verts2Box(context.render,verticies2D,-context.cameraX(),context.cameraY(),context.scale());
     }
   }
 
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw3D(PGraphics render) {
-    Group group=getGroup();
+  @Override
+  public void draw3D(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
+    groupCache = group;
     //if the group has been modified then recalculate the verticies
     if(group.xOffset != prevoursGroupPos.x || group.yOffset!=prevoursGroupPos.y || group.zOffset!=prevoursGroupPos.z){
       updateVerticies();
@@ -143,13 +151,13 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
       prevoursGroupPos.y = group.yOffset;
       prevoursGroupPos.z = group.zOffset;
     }
-    render.fill(ccolor);
+    context.render.fill(ccolor);
     if(!isRotated()){
-      render.translate((x+group.xOffset)+dx/2, (y+group.yOffset)+dy/2, (z+group.zOffset)+dz/2);
-      render.box(dx, dy, dz);
-      render.translate(-1*((x+group.xOffset)+dx/2), -1*((y+group.yOffset)+dy/2), -1*((z+group.zOffset)+dz/2));
+      context.render.translate((x+group.xOffset)+dx/2, (y+group.yOffset)+dy/2, (z+group.zOffset)+dz/2);
+      context.render.box(dx, dy, dz);
+      context.render.translate(-1*((x+group.xOffset)+dx/2), -1*((y+group.yOffset)+dy/2), -1*((z+group.zOffset)+dz/2));
     }else{
-      verts2Box(render,verticies,0,0,1);
+      verts2Box(context.render,verticies,0,0,1);
     }
   }
   /**used for mouse click detecteion
@@ -158,8 +166,9 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     Collider2D hv = collide2Dimplm();
@@ -177,8 +186,9 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, float z, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, float z, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
      Collider3D hv =new Collider3D(verticies);
@@ -192,8 +202,9 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D() {
-    Group group=getGroup();
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
         return null;
     return collide2Dimplm();
@@ -214,8 +225,9 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D() {
-    Group group=getGroup();
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
         return null;
     return new Collider3D(verticies);
@@ -325,7 +337,7 @@ public class Ground extends StageComponent implements Rotatable,Resizeable{//gro
   Recalculate the positions of the verticies of this component with rotation and translation.
   */
   public void updateVerticies(){
-    Group group=getGroup();
+    Group group=groupCache;
     transfomration.reset();
     center.x = x+dx/2+group.xOffset;
     center.y = y+dy/2+group.yOffset;

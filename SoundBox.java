@@ -40,32 +40,34 @@ public class SoundBox extends StageComponent implements Configurable{
   }
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
+    if (!group.visable){
       return;
-    source.drawSoundBox((x+group.xOffset)*source.Scale-source.drawCamPosX*source.Scale, (y+group.yOffset)*source.Scale+source.drawCamPosY*source.Scale,source.Scale,render);
-    Collider2D playerHitBox = source.players[source.currentPlayer].getHitBox2D(0,0);
-    if (source.collisionDetection.collide2D(playerHitBox,Collider2D.createRectHitbox(x-30,y-30,60,60))) {
-      source.displayText="Press B";
-      source.displayTextUntill=source.millis()+100;
-      if (source.E_pressed) {
+    }
+    PVector pos = context.scaleCoord(x+group.xOffset, y+group.yOffset);
+    Assets.drawSoundBox(pos.x, pos.y,context.scale(),context.render,context.inLevelCreator());
+    Collider2D playerHitBox = context.get2DPlayerHitbox();
+    if (CollisionDetection.collide2D(playerHitBox,Collider2D.createRectHitbox(x-30,y-30,60,60))) {
+      context.displayText("Press B",100);
+      if (context.usePressed()) {
         try {
-          StageSound sound = source.level.sounds.get(soundKey);
+          StageSound sound = context.getLevelSound(soundKey);
           if(sound.isNarration){
-            if (!(source.soundHandler.isNarrationPlaying(sound.sound))) {
-              source.soundHandler.playNarration(sound.sound);
-              if(!source.levelCreator){
-                source.stats.incrementSoundBoxesUsed();
+            if (!(context.getSoundHandler().isNarrationPlaying(sound.sound))) {
+              context.getSoundHandler().playNarration(sound.sound);
+              if(!context.inLevelCreator()){
+                StatisticManager.getInstace().incrementSoundBoxesUsed();
               }
             }
           }else{
-            if (!(source.soundHandler.isPlaying(sound.sound)||source.soundHandler.isInQueue(sound.sound))) {
-              source.soundHandler.addToQueue(sound.sound);
-              if(!source.levelCreator){
-                source.stats.incrementSoundBoxesUsed();
+            if (!(context.getSoundHandler().isPlaying(sound.sound)||context.getSoundHandler().isInQueue(sound.sound))) {
+              context.getSoundHandler().addToQueue(sound.sound);
+              if(!context.inLevelCreator()){
+                StatisticManager.getInstace().incrementSoundBoxesUsed();
               }
             }
           }
@@ -77,17 +79,19 @@ public class SoundBox extends StageComponent implements Configurable{
   }
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw3D(PGraphics render){}
+  @Override
+  public void draw3D(StageComponentRenderContext context){}
   /**used for mouse click detecteion
   @param x The x position of the mouse
   @param y The y position of the mouse
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -114,13 +118,15 @@ public class SoundBox extends StageComponent implements Configurable{
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D(){ 
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Convert this component to a byte representation that can be sent over the network or saved to a file.<br>

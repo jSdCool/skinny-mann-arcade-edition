@@ -13,7 +13,6 @@ public abstract class LogicOutputComponent extends LogicComponent {
   */
   public LogicOutputComponent(float x, float y, String type, LogicBoard board) {
     super(x, y, type, board);
-    button=new Button(source, x, y, 100*source.Scale, 80*source.Scale, "  "+type+"  ");
   }
   /**Creates a logic compoennet at the proviede position with the provided connections
   @param x the visual x position
@@ -23,33 +22,43 @@ public abstract class LogicOutputComponent extends LogicComponent {
   */
   public LogicOutputComponent(float x, float y, String type, JSONArray cnects) {
     super(x, y, type, cnects);
-    button=new Button(source, x, y, 100*source.Scale, 80*source.Scale, "  "+type+"  ");
   }
   /**Creates a logic component from serialized data
   */
   public LogicOutputComponent(SerialIterator iterator){
     super(iterator);
   }
+  @Override
+  protected void commonInit(float uiScale, PGraphics render){
+    button = new Button(render, x, y, 100*uiScale, 80*uiScale, "  "+type+"  ");
+  }
+  
   /**renders the logic component a long with its I/O terminals
   */
-  public void draw() {
-    button.x=(x-source.camPos)*source.Scale;
-    button.y=(y-source.camPosY)*source.Scale;
+  @Override
+  public void draw(LogicComponentRenderContext context) {
+    PVector pos = context.scaleCoord(x,y);
+    button.x = pos.x;
+    button.y = pos.y;
     button.draw();
-    source.fill(-26416);
-    source.ellipse((x-2-source.camPos)*source.Scale, (y+20-source.camPosY)*source.Scale, 20*source.Scale, 20*source.Scale);
-    source.ellipse((x-2-source.camPos)*source.Scale, (y+60-source.camPosY)*source.Scale, 20*source.Scale, 20*source.Scale);
+    context.render.fill(-26416);
+    float scaled20 = context.scale(20);
+    PVector conNum1 = context.scaleCoord(x-2,y+20);
+    PVector conNum2 = context.scaleCoord(x-2,y+60);
+    context.render.ellipse(conNum1.x, conNum1.y, scaled20, scaled20);
+    context.render.ellipse(conNum2.x, conNum2.y, scaled20, scaled20);
   }
   /**Get the position of a I/O terminal
   @param t The index of the terminal to get
   @return A float array containg 2 elemts represeting the on screen x,y coords of the terminal. NOTE: theese have allready been camera adjusted
   */
-  public float[] getTerminalPos(int t) {
+  @Override
+  public float[] getTerminalPos(int t,float camX, float camY) {
     if (t==0) {
-      return new float[]{x-2-source.camPos, y+20-source.camPosY};
+      return new float[]{x-2-camX, y+20-camY};
     }
     if (t==1) {
-      return new float[]{x-2-source.camPos, y+60-source.camPosY};
+      return new float[]{x-2-camX, y+60-camY};
     }
     return new float[]{-1000, -1000};
   }

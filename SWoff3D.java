@@ -56,31 +56,34 @@ public class SWoff3D extends StageComponent {
   }
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
+    if (!group.visable) {
       return;
-    source.draw3DSwitch2(((x+group.xOffset)-source.drawCamPosX), ((y+group.yOffset)+source.drawCamPosY), source.Scale,render);
+    }
+    PVector pos = context.scaleCoord(x+group.xOffset, y+group.yOffset);
+    Assets.draw3DSwitch2(pos.x, pos.y, context.scale(),context.render);
   }
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw3D(PGraphics render) {
-    Group group=getGroup();
+  @Override
+  public void draw3D(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
-    source.draw3DSwitch2((x+group.xOffset), (y+group.yOffset), (z+group.zOffset), source.Scale,render);
-    Collider3D playerHitBox = source.players[source.currentPlayer].getHitBox3D(0,0,0);
-    if (source.collisionDetection.collide3D(playerHitBox,Collider3D.createBoxHitBox(x+group.xOffset-10,y+group.yOffset-10,z+group.zOffset-10,20,10,20))) {
-      source.e3DMode=false;
-      source.WPressed=false;
-      source.SPressed=false;
-      source.gmillis=source.millis()+1200;
-      if(!source.levelCreator){
-        source.stats.incrementDeactivated3D();
+    Assets.draw3DSwitch2((x+group.xOffset), (y+group.yOffset), (z+group.zOffset), 0,context.render);//scale is unused here
+    Collider3D playerHitBox = context.get3DPlayerHitbox();
+    if (CollisionDetection.collide3D(playerHitBox,Collider3D.createBoxHitBox(x+group.xOffset-10,y+group.yOffset-10,z+group.zOffset-10,20,10,20))) {
+      context.reset3DMovement();
+      context.set3DMode(false);
+      context.glitchEffect(1200);
+      if(!context.inLevelCreator()){
+        StatisticManager.getInstace().incrementDeactivated3D();
       }
     }
   }
@@ -91,8 +94,9 @@ public class SWoff3D extends StageComponent {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -109,8 +113,9 @@ public class SWoff3D extends StageComponent {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, float z, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, float z, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -123,13 +128,15 @@ public class SWoff3D extends StageComponent {
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D(){ 
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){ 
     return null;
   }
   /**Convert this component to a byte representation that can be sent over the network or saved to a file.<br>

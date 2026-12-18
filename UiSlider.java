@@ -54,16 +54,16 @@ public class UiSlider {
       button.setText("");
     }
     button.draw();//draw the underlying button
-    ui.getSource().noStroke();
+    ui.getRender().noStroke();
     if(selected){
       ui.getSource().fill(255,0,0);
     }else{
-      ui.getSource().fill(strokeColor);
+      ui.getRender().fill(strokeColor);
     }
-    ui.getSource().rect(sliderPosX-slierWidth/2-stroke, y-sliderHeightOffset-stroke, slierWidth+stroke*2, 2*sliderHeightOffset+height+stroke*2);//draw the knob
+    ui.getRender().rect(sliderPosX-slierWidth/2-stroke, y-sliderHeightOffset-stroke, slierWidth+stroke*2, 2*sliderHeightOffset+height+stroke*2);//draw the knob
 
-    ui.getSource().fill(fillColor);
-    ui.getSource().rect(sliderPosX-slierWidth/2, y-sliderHeightOffset, slierWidth, 2*sliderHeightOffset+height);
+    ui.getRender().fill(fillColor);
+    ui.getRender().rect(sliderPosX-slierWidth/2, y-sliderHeightOffset, slierWidth, 2*sliderHeightOffset+height);
   }
   
   /**Calculate the total percent of the slider
@@ -85,10 +85,12 @@ public class UiSlider {
   }
 
   /**Process mouse clicks that may happen on this slider
+  @param mouseX The x position of the mosue
+  @param mouseY The y position of the mouse
   */
-  public void mouseClicked() {
-    if (button.isMouseOver()) {
-      float relpos = ui.getSource().mouseX-x;
+  public void mouseClicked(int mouseX, int mouseY) {
+    if (button.isMouseOver(mouseX,mouseY)) {
+      float relpos = mouseX-x;
       float percentVal=relpos/width;
       float value=(percentVal*(maxVal-minVal))+minVal;
       if (round>0) {
@@ -100,16 +102,18 @@ public class UiSlider {
   }
   
   /**Process mouse draggs that may happen on this slider
+  @param mouseX The x position of the mosue
+  @param mouseY The y position of the mouse
   */
-  public void mouseDragged() {
-    if (button.isMouseOver()) {
-      float relpos = ui.getSource().mouseX-x;
+  public void mouseDragged(int mouseX, int mouseY) {
+    if (button.isMouseOver(mouseX,mouseY)) {
+      float relpos = mouseX-x;
       float percentVal=relpos/width;
       float value=(percentVal*(maxVal-minVal))+minVal;
       if (round>0) {
         value=Math.round(value*(1/round))*round;
       }
-      value=Math.min(Math.max(value, minVal), maxVal);//make shure that value is allways inside of the upper and lower boundss
+      value=Math.min(Math.max(value, minVal), maxVal);//make shure that value is allways inside of the upper and lower bounds
       this.value=value;
     }
   }
@@ -126,7 +130,7 @@ public class UiSlider {
   @return this
   */
   public UiSlider setValue(float v) {
-    value=v;
+    value=Math.min(Math.max(v, minVal), maxVal);//make shure that value is allways inside of the upper and lower bounds
     return this;
   }
   
@@ -176,7 +180,7 @@ public class UiSlider {
     button.setColor(fillColor, strokeColor);
     return this;
   }
-  
+
   void setSelecetd(boolean s){
     selected=s;
   }

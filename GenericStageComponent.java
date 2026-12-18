@@ -9,15 +9,17 @@ class GenericStageComponent extends StageComponent {
   public static final Identifier ID = new Identifier("GenericStageComposnent");
 
   /**Not much gogin on here
-  @param render not particluarly useful
+  @param context not particluarly useful
   */
-  public void draw(PGraphics render){
+  @Override
+  public void draw(StageComponentRenderContext context){
     
   }
   /**Not particularly useful here
-  @param render Not rendering anything here
+  @param context Not rendering anything here
   */
-  public void draw3D(PGraphics render){
+  @Override
+  public void draw3D(StageComponentRenderContext context){
     
   }
   
@@ -43,6 +45,7 @@ class GenericStageComponent extends StageComponent {
   @param e EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
   @return null
   */
+  @Override
   public JSONObject save(boolean e) {
     return null;
   }
@@ -50,13 +53,15 @@ class GenericStageComponent extends StageComponent {
   /**No collision no conflict
   @return null
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**A bit dimentionless
   @return null
   */
-  public Collider3D getCollider3D(){ 
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){ 
     return null;
   }
   /**Convert this component to a byte representation that can be sent over the network or saved to a file.<br>

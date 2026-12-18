@@ -53,9 +53,8 @@ public class Interdimentional_Portal extends StageComponent {
     if (stage_3D) {
       part.setFloat("z", z);
     }
-    if (source.level.stages.get(linkIndex).is3D) {
-      part.setFloat("linkZ", linkZ);
-    }
+
+    part.setFloat("linkZ", linkZ);//this used to be conditional on the destination stage being 3D, for simplicity this has been removed, it does not matter
     part.setString("type", type);
     part.setFloat("linkX", linkX);
     part.setFloat("linkY", linkY);
@@ -66,44 +65,38 @@ public class Interdimentional_Portal extends StageComponent {
 
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
+    if (!group.visable) {
       return;
-    Collider2D playerHitBox = source.players[source.currentPlayer].getHitBox2D(0, 0);
-    source.drawPortal(source.Scale*((x+group.xOffset)-source.drawCamPosX), source.Scale*((y+group.yOffset)+source.drawCamPosY), source.Scale*1,render);
+    }
+    Collider2D playerHitBox = context.get2DPlayerHitbox();
+    PVector pos = context.scaleCoord(x+group.xOffset, y+group.yOffset);
+    Assets.drawPortal(pos.x, pos.y, context.scale(),context.render);
     //if the player is colliding with the portal
-    if (source.collisionDetection.collide2D(playerHitBox, Collider2D.createRectHitbox(x-25, y-50, 50, 100))) {
+    if (CollisionDetection.collide2D(playerHitBox, Collider2D.createRectHitbox(x-25, y-50, 50, 100))) {
       //display the "Press E" text
-      source.fill(255);
-      source.textSize(source.Scale*20);
-      source.displayText="Press B";
-      source.displayTextUntill=source.millis()+100;
+      context.render.fill(255);
+      context.render.textSize(context.scale(20));
+      context.displayText("Press B",100);
 
       //if the E button is pressed
-      if (source.E_pressed) {
+      if (context.usePressed()) {
         //send the player to the portal's destination
-        source.E_pressed=false;
-        source.selectedIndex=-1;
-        source.stageIndex=linkIndex;
-        source.currentStageIndex=linkIndex;
+        context.resetUsedPressed();
+        context.resetSelection();
+        context.setStageIndex(linkIndex);
+        //source.currentStageIndex=linkIndex;
 
-        render.background(0);
-        if (linkZ!=-1) {
-          source.setPlayerPosZ=(int)linkZ;
-          source.players[source.currentPlayer].z=linkZ;
-          source.tpCords[2]=linkZ;
-        }
-        source.players[source.currentPlayer].setX(linkX).setY(linkY+48);
-        source.setPlayerPosTo=true;
-        source.tpCords[0]=(int)linkX;
-        source.tpCords[1]=(int)linkY+48;
-        source.gmillis=source.millis()+850;
+        context.render.background(0);
+        context.setPlayerPosition(linkX,linkY+48,linkZ);
+        context.glitchEffect(850);
         
-        if(!source.levelCreator){
-          source.stats.incrementPortalsUsed();
+        if(!context.inLevelCreator()){
+          StatisticManager.getInstace().incrementPortalsUsed();
         }
       }
     }
@@ -111,44 +104,36 @@ public class Interdimentional_Portal extends StageComponent {
 
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The context for the render
   */
-  public void draw3D(PGraphics render) {
-    Group group=getGroup();
+  @Override
+  public void draw3D(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
 
-    Collider3D playerHitbox = source.players[source.currentPlayer].getHitBox3D(0, 0, 0);
+    Collider3D playerHitbox = context.get3DPlayerHitbox();
 
-    render.translate(0, 0, z);
-    source.drawPortal((x+group.xOffset), (y+group.yOffset), 1,render);
-    render.translate(0, 0, -z);
-    if (source.collisionDetection.collide3D(playerHitbox, Collider3D.createBoxHitBox(x-25, y-50, z-20, 50, 100, 20))) {
-      source.fill(255);
-      source.textSize(20);
-      source.displayText="Press B";
-      source.displayTextUntill=source.millis()+100;
+    context.render.translate(0, 0, z);
+    Assets.drawPortal((x+group.xOffset), (y+group.yOffset), 1,context.render);
+    context.render.translate(0, 0, -z);
+    if (CollisionDetection.collide3D(playerHitbox, Collider3D.createBoxHitBox(x-25, y-50, z-20, 50, 100, 20))) {
+      context.render.fill(255);
+      context.render.textSize(20);
+      context.render.textSize(context.scale(20));
+      context.displayText("Press B",100);//TODO make this text a global constant
 
 
-      if (source.E_pressed) {
-        source.E_pressed=false;
-        source.selectedIndex=-1;
-        source.stageIndex=linkIndex;
-        source.currentStageIndex=linkIndex;
+      if (context.usePressed()) {
+        context.resetUsedPressed();
+        context.resetSelection();
+        context.setStageIndex(linkIndex);
 
-        render.background(0);
-        if (linkZ!=-1) {
-          source.setPlayerPosZ=(int)linkZ;
-          source.players[source.currentPlayer].z=linkZ;
-          source.tpCords[2]=linkZ;
-        }
-        source.players[source.currentPlayer].setX(linkX).setY(linkY);
-        source.setPlayerPosTo=true;
-        source.tpCords[0]=(int)linkX;
-        source.tpCords[1]=(int)linkY;
-        source.gmillis=source.millis()+850;
-        if(!source.levelCreator){
-          source.stats.incrementPortalsUsed();
+        context.render.background(0);
+        context.setPlayerPosition(linkX,linkY+48,linkZ);
+        context.glitchEffect(850);
+        if(!context.inLevelCreator()){
+          StatisticManager.getInstace().incrementPortalsUsed();
         }
       }
     }
@@ -160,8 +145,9 @@ public class Interdimentional_Portal extends StageComponent {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -179,8 +165,8 @@ public class Interdimentional_Portal extends StageComponent {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, float z, boolean c) {
-    Group group=getGroup();
+  public boolean colide(float x, float y, float z, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -194,13 +180,15 @@ public class Interdimentional_Portal extends StageComponent {
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D(){ 
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   

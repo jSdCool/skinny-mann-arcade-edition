@@ -1,26 +1,68 @@
-//button class V1.2.0a
+//button class V1.3.1
+
 import processing.core.*;
 import processing.data.*;
 /**A button for a userinterface that contains utitlies for rendering and using a button
 */
 public class Button implements Serialization {
+  /**The id for the button
+  */
   public static final Identifier ID = new Identifier("Button");
-  protected float x, y, lengthX, lengthY;
-  private int fColor=255, sColor=-5592405, textcolor=0, htFill=200, htStroke=0, htColor=0;
-  private String text="", hoverText="";
-  private float textScaleFactor=2.903f, strokeWeight=3;
-  private transient PApplet window;
+  /**The X posiiton of the buttom
+  */
+  protected float x;
+  /**The y position of the button
+  */
+  protected float y;
+  /**The width of the buttom
+  */
+  protected float lengthX;
+  /**The height of the button
+  */
+  protected float lengthY;
+  /**The fill color of the button
+  */
+  private int fColor=255;
+  /**The stroke color of the button
+  */
+  private int sColor=-5592405;
+  /**The text color of the button
+  */
+  private int textcolor=0;
+  /**The hover text fill color
+  */
+  private int htFill=200;
+  /**The hover text stroke color
+  */
+  private int htStroke=0;
+  /**The hover text, text color
+  */
+  private int htColor=0;
+  /**The text on the button
+  */
+  private String text="";
+  /**The hover text o=of the button
+  */
+  private String hoverText="";
+  /**Text scale factor
+  */
+  private float textScaleFactor=2.903f;
+  /**Button stroke weight
+  */
+  private float strokeWeight=3;
+  /**The renderer to draw the button to
+  */
+  private transient PGraphics render;
   private boolean selected=false;
-
   /**Create a button at the given position with the given size
-  @param window The window this button will be renderd on
+  @param render The window this button will be renderd on
   @param X The upper left x position of the button
   @param Y The upper left y position of the button
   @param DX The width of the button
   @param DY The height of the button
   */
-  public Button(PApplet window, float X, float Y, float DX, float DY) {
-    this.window=window;
+  public Button(PGraphics render, float X, float Y, float DX, float DY) {
+    this.render = render;
     x=X;
     y=Y;
     lengthX=DX;
@@ -29,15 +71,15 @@ public class Button implements Serialization {
     strokeWeight=3;
   }
   /**Create a button at the given position with the given size with the given text on it
-  @param window The window this button will be renderd on
+  @param render The window this button will be renderd on
   @param X The upper left x position of the button
   @param Y The upper left y position of the button
   @param DX The width of the button
   @param DY The height of the button
   @param Text the text on the button
   */
-  public Button(PApplet window, float X, float Y, float DX, float DY, String Text) {
-    this.window=window;
+  public Button(PGraphics render, float X, float Y, float DX, float DY, String Text) {
+    this.render = render;
     x=X;
     y=Y;
     lengthX=DX;
@@ -47,7 +89,7 @@ public class Button implements Serialization {
     strokeWeight=3;
   }
   /**Create a button at the given position with the given size renderded with the given color
-  @param window The window this button will be renderd on
+  @param render The window this button will be renderd on
   @param X The upper left x position of the button
   @param Y The upper left y position of the button
   @param DX The width of the button
@@ -55,8 +97,8 @@ public class Button implements Serialization {
   @param c1 The fill color of the button
   @param c2 The outline color of the button
   */
-  public Button(PApplet window, float X, float Y, float DX, float DY, int c1, int c2) {
-    this.window=window;
+  public Button(PGraphics render, float X, float Y, float DX, float DY, int c1, int c2) {
+    this.render = render;
     x=X;
     y=Y;
     lengthX=DX;
@@ -67,7 +109,7 @@ public class Button implements Serialization {
     strokeWeight=3;
   }
   /**Create a button at the given position with the given size with the given text on it renderded with the given color
-  @param window The window this button will be renderd on
+  @param render The window this button will be renderd on
   @param X The upper left x position of the button
   @param Y The upper left y position of the button
   @param DX The width of the button
@@ -76,8 +118,8 @@ public class Button implements Serialization {
   @param c1 The fill color of the button
   @param c2 The outline color of the button
   */
-  public Button(PApplet window, float X, float Y, float DX, float DY, String Text, int c1, int c2) {
-    this.window=window;
+  public Button(PGraphics render, float X, float Y, float DX, float DY, String Text, int c1, int c2) {
+    this.render = render;
     x=X;
     y=Y;
     lengthX=DX;
@@ -113,8 +155,8 @@ public class Button implements Serialization {
   */
   void findTextScale() {
     for (int i=1; i<300; i++) {
-      window.textSize(i);
-      if (window.textWidth(text)>lengthX||window.textAscent()+window.textDescent()>lengthY) {
+      render.textSize(i);
+      if (render.textWidth(text)>lengthX||render.textAscent()+render.textDescent()>lengthY) {
         textScaleFactor=i-1;
         break;
       }
@@ -125,40 +167,42 @@ public class Button implements Serialization {
   @return this
   */
   public Button draw() {
-    window.strokeWeight(0);
+      render.strokeWeight(0);
     if(selected){
-      window.fill(1,0,183);
+      render.fill(1,0,183);
     }else{
-      window.fill(sColor);
+      render.fill(sColor);
     }
-    window.rect(x-strokeWeight, y-strokeWeight, lengthX+strokeWeight*2, lengthY+strokeWeight*2);
-    window.fill(fColor);
-    window.rect(x, y, lengthX, lengthY);
-    window.fill(textcolor);
-    window.textAlign(window.CENTER, window.CENTER);
+    render.rect(x-strokeWeight, y-strokeWeight, lengthX+strokeWeight*2, lengthY+strokeWeight*2);
+    render.fill(fColor);
+    render.rect(x, y, lengthX, lengthY);
+    render.fill(textcolor);
+    render.textAlign(PConstants.CENTER, PConstants.CENTER);
     if (!text.equals("")) {
-      window.textSize(textScaleFactor);
-      window.text(text, lengthX/2+x, lengthY/2+y);
+      render.textSize(textScaleFactor);
+      render.text(text, lengthX/2+x, lengthY/2+y);
     }
     return this;
   }
 
   /**Render the hover text if the mouse is over the button and hover text is configured
+  @param mouseX The x position of the mosue
+  @param mouseY The y position of the mouse
   @return this
   */
-  public Button drawHoverText() {
-    if (isMouseOver()) {
-      window.textAlign(window.LEFT, window.BOTTOM);
-      window.strokeWeight(0);
-      window.fill(htStroke);
-      window.textSize(15);
+  public Button drawHoverText(int mouseX, int mouseY) {
+    if (isMouseOver(mouseX,mouseY)) {
+      render.textAlign(PConstants.LEFT, PConstants.BOTTOM);
+      render.strokeWeight(0);
+      render.fill(htStroke);
+      render.textSize(15);
       //the box behind the text
-      window.rect(window.mouseX-6, window.mouseY-15, window.textWidth(hoverText)+12, 20);
-      window.fill(htFill);
-      window.rect(window.mouseX-4, window.mouseY-13, window.textWidth(hoverText)+8, 16);
-      window.fill(htColor);
+      render.rect(mouseX-6, mouseY-15, render.textWidth(hoverText)+12, 20);
+      render.fill(htFill);
+      render.rect(mouseX-4, mouseY-13, render.textWidth(hoverText)+8, 16);
+      render.fill(htColor);
       //the text
-      window.text(hoverText, window.mouseX, window.mouseY+5);
+      render.text(hoverText, mouseX, mouseY+5);
     }
     return this;
   }
@@ -179,10 +223,12 @@ public class Button implements Serialization {
     return text;
   }
   /**Test if the mouse is over the button
+  @param mouseX The x position of the mosue
+  @param mouseY The y position of the mouse
   @return true if the mouse is over the button
   */
-  public boolean isMouseOver() {
-    return window.mouseX>=x&&window.mouseX<=x+lengthX&&window.mouseY>=y&&window.mouseY<=y+lengthY;
+  public boolean isMouseOver(int mouseX, int mouseY) {
+    return mouseX >= x && mouseX <= x + lengthX && mouseY >= y && mouseY <= y + lengthY;
   }
   /**Set the colors of this button
   @param c1 The new fill color
@@ -268,7 +314,7 @@ public class Button implements Serialization {
   public void selected(boolean select){
     selected=select;
   }
- 
+
   /**Convert this button to a byte representation that can be sent over the network or saved to a file.<br>
   @return This button as a binarry representation
   */

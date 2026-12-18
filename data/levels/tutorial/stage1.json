@@ -469,6 +469,7 @@
   },
   {
     "link Index": 2,
+    "linkZ": 0,
     "x": 7400,
     "y": 400,
     "type": "interdimentional Portal",

@@ -187,7 +187,7 @@ void stageEditGUI() {
 
     if (deleteing&&delete) {//if attempting to delete something
       int index=colid_index(mouseX/Scale+camPos, mouseY/Scale-camPosY, current);//get the index of the element the mouse is currently over
-      if (index==-1) {//if the mouse was over nothing then do nothing
+      if (index==-1) {//if the mouse was over nothing, check if it was over an entity
         Collider2D c2D = Collider2D.createRectHitbox(mouseX/Scale+camPos-0.5f,mouseY/Scale-camPosY-0.5f,1,1);
         //check for collision with entities
         for(int i=0;i<current.entities.size();i++){
@@ -219,19 +219,19 @@ void stageEditGUI() {
     //portals are special
     if (drawingPortal || drawingPortal3) {//if adding portal part 1 reder a portal
       if (grid_mode) {//if gridmode is on
-        drawPortal((Math.round(((int)(mouseX/Scale)+camPos)*1.0/grid_size)*grid_size-camPos)*Scale, (Math.round(((int)(mouseY/Scale)-camPosY)*1.0/grid_size)*grid_size+camPosY)*Scale, 1*Scale,g);//draw a grid aligned portal
+        Assets.drawPortal((Math.round(((int)(mouseX/Scale)+camPos)*1.0/grid_size)*grid_size-camPos)*Scale, (Math.round(((int)(mouseY/Scale)-camPosY)*1.0/grid_size)*grid_size+camPosY)*Scale, 1*Scale,g);//draw a grid aligned portal
       } else {
-        drawPortal((int)(mouseX/Scale)*Scale, (int)(mouseY/Scale)*Scale, 1*Scale,g);//draw a portal
+        Assets.drawPortal((int)(mouseX/Scale)*Scale, (int)(mouseY/Scale)*Scale, 1*Scale,g);//draw a portal
       }
     }
     
     //2D Component Transformations
-    if (selectedIndex!=-1) {//if something is selected
+    if (selectedIndex>-1) {//if something is selected
       StageComponent ct=current.parts.get(selectedIndex);//get the selected componenet
       //2D Rotation
       if(current3DTransformMode==3 && ct instanceof Rotatable){//if rotating
         //prepair the visual center pos
-        PVector center = ct.getCenter();
+        PVector center = ct.getCenter(level.groupProvider());
         center.z=0;
         center.mult(Scale);
         center.x -= drawCamPosX*Scale;
@@ -468,19 +468,19 @@ void stageEditGUI() {
      
       if (drawingPortal || drawingPortal3) {//if placing a portal
         if (grid_mode) {//diaply the portal
-          drawPortal((Math.round(((int)(mouseX/Scale)+camPos)*1.0/grid_size)*grid_size-camPos)*Scale, (Math.round(((int)(mouseY/Scale)-camPosY)*1.0/grid_size)*grid_size+camPosY)*Scale, Scale,g);
+          Assets.drawPortal((Math.round(((int)(mouseX/Scale)+camPos)*1.0/grid_size)*grid_size-camPos)*Scale, (Math.round(((int)(mouseY/Scale)-camPosY)*1.0/grid_size)*grid_size+camPosY)*Scale, Scale,g);
         } else {
-          drawPortal((int)(mouseX/Scale)*Scale, (int)(mouseY/Scale)*Scale, Scale,g);
+          Assets.drawPortal((int)(mouseX/Scale)*Scale, (int)(mouseY/Scale)*Scale, Scale,g);
         }
       }
       
       //2D 3D Component transformations
-      if (selectedIndex!=-1) {//if selecting somethings
+      if (selectedIndex>-1) {//if selecting somethings
         StageComponent ct = current.parts.get(selectedIndex);
         //2D Rotation
         if(current3DTransformMode==3 && ct instanceof Rotatable){//if rotating
           //prepair the visual center pos
-          PVector center = ct.getCenter();
+          PVector center = ct.getCenter(level.groupProvider());
           center.z=0;
           center.mult(Scale);
           center.x -= drawCamPosX*Scale;
@@ -529,7 +529,7 @@ void stageEditGUI() {
     else {//if 3dmode is on
     
       //3D Component transformations
-      if (selectedIndex!=-1) {//if something is selected
+      if (selectedIndex>-1) {//if something is selected
         //wether the red/green/blue arrows are currrntly being hoverd over
         boolean b1=false, b2=false, r1=false, r2=false, g1=false, g2=false, rix=false,riy=false,riz=false;
         StageComponent ct=current.parts.get(selectedIndex);
@@ -573,7 +573,7 @@ void stageEditGUI() {
         if(current3DTransformMode==3 && ct instanceof Rotatable){//if rotating
           //figure out what circle to hilight
           if(!(translateXaxis || translateYaxis || translateZaxis)){
-            PVector center = ct.getCenter();
+            PVector center = ct.getCenter(level.groupProvider());
             float sze = sqrt(pow(ct.getWidth()/2,2)+pow(ct.getHeight()/2,2)+pow(ct.getDepth()/2,2))/28;
             sze*=31;//scale factor to make the cyleners the right size
             Rotatable rota = (Rotatable)ct;
@@ -873,7 +873,7 @@ void stageEditGUI() {
         
         if(current3DTransformMode==3 && ct instanceof Rotatable){//if rotating something
           Rotatable rotb = (Rotatable)ct;
-          PVector center = ct.getCenter();
+          PVector center = ct.getCenter(level.groupProvider());
           PVector cameraVec = new PVector(cam3Dx+DX,cam3Dy-DY,cam3Dz-DZ), mousePointVec = new PVector(mousePoint.x,mousePoint.y,mousePoint.z);
           //calculate the position on the rotation plane that intersects with the mouse
           PVector inPlaneX = Util.intersectPlaneAndLine(cameraVec,mousePointVec,center,rotb.getXRotationAxis());
@@ -951,7 +951,7 @@ void stageEditGUI() {
             
             if(!Float.isNaN(inPlane.x)){//only do the next part if the mouse if not parellel to the plane in question
               //start by finding the ange of rotation:
-              PVector objectCenter = ct.getCenter();
+              PVector objectCenter = ct.getCenter(level.groupProvider());
               PVector AB = PVector.sub(initalMousePoint.toPVector(),objectCenter,null);
               PVector BC = PVector.sub(objectCenter, inPlane,null);
               AB.normalize();
@@ -1083,7 +1083,7 @@ void GUImouseClicked() {
             }
             if (editingStage) {//if edditng stage the increase the coin counter
               level.numOfCoins++;
-              level.reloadCoins();
+              reloadCoins();
             }
           }
           //create the new component and add it to the stage
@@ -1120,7 +1120,7 @@ void GUImouseClicked() {
           }
           if (editingStage) {//if edditng stage the increase the coin counter
             level.numOfCoins++;
-            level.reloadCoins();
+            reloadCoins();
           }
         }
         //create the new component and add it to the stage
@@ -1203,6 +1203,17 @@ void GUImouseClicked() {
 
     if (selecting) {//if selecting figureout what is being selected
       selectedIndex=colid_index(mouseX/Scale+camPos, mouseY/Scale-camPosY, current);
+      if(selectedIndex == -1){ //if you were unable to select a peice of the level, check and see if you can grab an entity
+      Collider2D c2D = Collider2D.createRectHitbox(mouseX/Scale+camPos-0.5f,mouseY/Scale-camPosY-0.5f,1,1);
+        //check for collision with entities
+        for(int i=0;i<current.entities.size();i++){
+          if(CollisionDetection.collide2D(current.entities.get(i).getHitBox2D(0,0),c2D)){//if clicking on a entity
+            selectedIndex = -2;
+            selectedEntityIndex = i;
+            break;
+          }
+        }
+    }
     }
     if (selectingBlueprint && blueprints.length != 0) {//place selected bluepring and paste it into the stage
       boolean type3d = blueprints[currentBluieprintIndex].type.equals("3D blueprint");
@@ -1489,7 +1500,7 @@ void mouseClicked3D() {
           placementContext = new StageComponentPlacementContext((int)(testPoint.x+5*direction), (int)(testPoint.y), (float)(int)(testPoint.z), numCoins);
           if(!editingBlueprint){
              level.numOfCoins++;
-             level.reloadCoins();
+             reloadCoins();
            }
         }else{
           placementContext = new StageComponentPlacementContext((int)(testPoint.x+5*direction), (int)(testPoint.y), (float)(int)(testPoint.z));
@@ -1508,7 +1519,7 @@ void mouseClicked3D() {
            placementContext = new StageComponentPlacementContext((int)(testPoint.x), (int)(testPoint.y), (float)(int)(testPoint.z), numCoins);
            if(!editingBlueprint){
              level.numOfCoins++;
-             level.reloadCoins();
+             reloadCoins();
            }
          }else{
            placementContext = new StageComponentPlacementContext((int)(testPoint.x), (int)(testPoint.y), (float)(int)(testPoint.z));
@@ -1527,7 +1538,7 @@ void mouseClicked3D() {
           placementContext = new StageComponentPlacementContext((int)(testPoint.x), (int)(testPoint.y), (float)(int)(testPoint.z+5*direction), numCoins);
           if(!editingBlueprint){
              level.numOfCoins++;
-             level.reloadCoins();
+             reloadCoins();
            }
         }else{
           placementContext = new StageComponentPlacementContext((int)(testPoint.x), (int)(testPoint.y), (float)(int)(testPoint.z+5*direction));
@@ -1552,7 +1563,7 @@ void mouseClicked3D() {
       }else{//other wize, check if there is an entity that can be deleted
         Collider3D c3D = Collider3D.createBoxHitBox(testPoint.x-0.5, testPoint.y-0.5, testPoint.z-0.5,1,1,1);
         for(int j=0;j<current.entities.size();j++){
-          if(collisionDetection.collide3D(current.entities.get(j).getHitBox3D(0,0,0),c3D)){
+          if(CollisionDetection.collide3D(current.entities.get(j).getHitBox3D(0,0,0),c3D)){
             current.entities.remove(j);
             return;
           }
@@ -1629,23 +1640,141 @@ void generateDisplayBlueprint3D() {
 /**render the currently selected blueprint on top of the stage
 */
 void renderBlueprint() {
+  //90% of this function is just inisializing the context wich is code coppied from else ware
+  StageComponentRenderContext renderContext = new StageComponentRenderContext(
+  g, Scale, camPos, camPosY, level.multyplayerMode, level.variables, players[currentPlayer],
+  (text) -> { 
+    //set display text
+    displayText = text;
+  },
+  (time) -> {
+    //set display text time
+    displayTextUntill = millis() + time;
+  },
+  E_pressed,
+  (rp) -> {
+    E_pressed = rp;  
+  },
+  stageIndex,
+  (newIndex) -> {
+    stageIndex = newIndex;
+  },
+  (pos) -> {
+    //set player poisition 
+  },
+  (time) -> {
+    gmillis = millis() + time;
+  },
+  () -> {
+    selecting = false;
+    selectedIndex = -1;
+  },
+  (pos) -> {
+    respawnX = (int)pos.x;
+    respawnY = (int)pos.y;
+    respawnZ = (int)pos.z;
+  },
+  (setStageIndex) -> {
+    respawnStage = setStageIndex;
+  },
+  (in3Dmode) -> {
+    checkpointIn3DStage = in3Dmode;
+  },
+  editingBlueprint, coins, selectingBlueprint, levelCreator,
+  () -> {
+    coinCount++;
+  }, level_complete, (complete) -> {
+    level_complete = complete;
+  }, (end) -> {
+    reachedEnd = end;
+  }, level.logicBoards.get(level.levelCompleteBoard), soundHandler, level.sounds, (n3D) -> {
+    e3DMode = n3D;
+  }, (viwing) -> {
+    viewingItemContents = viwing;
+  }, currentStageIndex, coinRotation, () ->{
+    WPressed = false;
+    SPressed = false;
+  }, null/*goup provider*/
+  );//render context
+  
+  //the actual render part
   for (int i=0; i<displayBlueprint.parts.size(); i++) {
-    displayBlueprint.parts.get(i).draw(g);
+    displayBlueprint.parts.get(i).draw(renderContext);
   }
 }
 
 /**render the currently selected blueprint in 3D
 */
 void renderBlueprint3D() {
+  //90% of this function is just inisializing the context wich is code coppied from else ware
+  StageComponentRenderContext renderContext = new StageComponentRenderContext(
+  g, Scale, camPos, camPosY, level.multyplayerMode, level.variables, players[currentPlayer],
+  (text) -> { 
+    //set display text
+    displayText = text;
+  },
+  (time) -> {
+    //set display text time
+    displayTextUntill = millis() + time;
+  },
+  E_pressed,
+  (rp) -> {
+    E_pressed = rp;  
+  },
+  stageIndex,
+  (newIndex) -> {
+    stageIndex = newIndex;
+  },
+  (pos) -> {
+    //set player poisition 
+  },
+  (time) -> {
+    gmillis = millis() + time;
+  },
+  () -> {
+    selecting = false;
+    selectedIndex = -1;
+  },
+  (pos) -> {
+    respawnX = (int)pos.x;
+    respawnY = (int)pos.y;
+    respawnZ = (int)pos.z;
+  },
+  (setStageIndex) -> {
+    respawnStage = setStageIndex;
+  },
+  (in3Dmode) -> {
+    checkpointIn3DStage = in3Dmode;
+  },
+  editingBlueprint, coins, selectingBlueprint, levelCreator,
+  () -> {
+    coinCount++;
+  }, level_complete, (complete) -> {
+    level_complete = complete;
+  }, (end) -> {
+    reachedEnd = end;
+  }, level.logicBoards.get(level.levelCompleteBoard), soundHandler, level.sounds, (n3D) -> {
+    e3DMode = n3D;
+  }, (viwing) -> {
+    viewingItemContents = viwing;
+  }, currentStageIndex, coinRotation, () ->{
+    WPressed = false;
+    SPressed = false;
+  }, null /*group provider*/
+  );//render context
   for (int i=0; i<displayBlueprint.parts.size(); i++) {
-    displayBlueprint.parts.get(i).draw3D(g);
+    displayBlueprint.parts.get(i).draw3D(renderContext);
   }
 }
 
 //hmmmm apperently theese are global vars
-//dfa=default aspect ratio car=current aspect ratio
-float dfa=1280.0/720, car=1.0*width/height;
-Point3D mousePoint=new Point3D(0, 0, 0);
+/**Default screen aspect ratio, for reffrence
+*/
+final float dfa=1280.0/720;
+/**Current screen aspect ratio
+*/
+float car=1.0*width/height;
+
 /**Calculate a 3D point that is at the same postition as the mouse curser in real 3D space
 */
 void calcMousePoint() {

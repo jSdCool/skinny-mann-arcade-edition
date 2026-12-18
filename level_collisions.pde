@@ -1,15 +1,25 @@
 //start of render_and_physics.pde
-int xangle=25+180, yangle=15, dist=700;//camera presets
-float DY=sin(radians(yangle))*dist, hd=cos(radians(yangle))*dist, DX=sin(radians(xangle))*hd, DZ=cos(radians(xangle))*hd, cam3Dx, cam3Dy, cam3Dz;//camera rotation
 
 /**Draws all the elements of a stage
  */
 void stageLevelDraw() {
+  int frameDT = millis()-lastFrameTime;
   Stage stage=level.stages.get(currentStageIndex);//get the current stage
   background(stage.skyColor);//sky color
   int selectIndex=-1;//reset the selcting obejct
   if (selecting) {//if you are currently using the selection tool
     selectIndex=colid_index(mouseX/Scale+camPos, mouseY/Scale-camPosY, stage);//figure out what element you are hovering over
+    if(selectIndex == -1){ //if you were unable to select a peice of the level, check and see if you can grab an entity
+      Collider2D c2D = Collider2D.createRectHitbox(mouseX/Scale+camPos-0.5f,mouseY/Scale-camPosY-0.5f,1,1);
+        //check for collision with entities
+        for(int i=0;i<stage.entities.size();i++){
+          if(CollisionDetection.collide2D(stage.entities.get(i).getHitBox2D(0,0),c2D)){//if clicking on a entity
+            selectIndex = -2;
+            selectedEntityIndex = i;
+            break;
+          }
+        }
+    }
   }
   //currently only being used by signs
   if (E_pressed && viewingItemContents) {//if you are viewing the contence of an element and you press E
@@ -17,6 +27,70 @@ void stageLevelDraw() {
     viewingItemContents=false;//close the contence of the eleiment
     viewingItemIndex=-1;
   }
+  
+  StageComponentRenderContext renderContext = new StageComponentRenderContext(
+  g, Scale, camPos, camPosY, level.multyplayerMode, level.variables, players[currentPlayer],
+  (text) -> { 
+    //set display text
+    displayText = text;
+  },
+  (time) -> {
+    //set display text time
+    displayTextUntill = millis() + time;
+  },
+  E_pressed,
+  (rp) -> {
+    E_pressed = rp;  
+  },
+  stageIndex,
+  (newIndex) -> {
+    stageIndex = newIndex;
+    currentStageIndex = newIndex;
+  },
+  (pos) -> {
+    //set player poisition 
+    players[currentPlayer].setX(pos.x).setY(pos.y).setZ(pos.z);
+    tpCords[0] = pos.x;
+    tpCords[1] = pos.y;
+    tpCords[2] = pos.z;
+    setPlayerPosTo = true;
+  },
+  (time) -> {
+    gmillis = millis() + time;
+  },
+  () -> {
+    selecting = false;
+    selectedIndex = -1;
+  },
+  (pos) -> {
+    respawnX = (int)pos.x;
+    respawnY = (int)pos.y;
+    respawnZ = (int)pos.z;
+  },
+  (setStageIndex) -> {
+    //this needs to use current stage index
+    respawnStage = setStageIndex;
+  },
+  (in3Dmode) -> {
+    checkpointIn3DStage = in3Dmode;
+  },
+  editingBlueprint, coins, selectingBlueprint, levelCreator,
+  () -> {
+    coinCount++;
+  }, level_complete, (complete) -> {
+    level_complete = complete;
+  }, (end) -> {
+    reachedEnd = end;
+  }, level.logicBoards.get(level.levelCompleteBoard), soundHandler, level.sounds, (n3D) -> {
+    e3DMode = n3D;
+  }, (viwing) -> {
+    viewingItemContents = viwing;
+  }, currentStageIndex, coinRotation, () ->{
+    WPressed = false;
+    SPressed = false;
+  }, (level != null)?level.groupProvider():null
+  );//render context
+  
   if (stage.type.equals("stage")) {//if the cuurent thing that is being drawn is a 2D stage
     SPressed=false;//reset the state of the 3rd dimention movemnt
     WPressed=false;
@@ -35,7 +109,7 @@ void stageLevelDraw() {
         stroke(#0A03FF);//give that element a yellow border
         strokeWeight(2);
       }
-      stage.parts.get(i).draw(g);//draw the element
+      stage.parts.get(i).draw(renderContext);//draw the element
       if (viewingItemContents && viewingItemIndex == -1) {//if the current element has decided that you want to view it's contence but no element has been selected
         viewingItemIndex=i;//set the cuurent viewing item to this element
       }
@@ -43,8 +117,18 @@ void stageLevelDraw() {
     noStroke();//turn the outline off again
     
     for (int i=0; i<stage.entities.size(); i++) {//render all the Entites on this stage
-      if (!stage.entities.get(i).isDead())//if this entity is not dead
+      if (!stage.entities.get(i).isDead()) {//if this entity is not dead
+        if(selectIndex == -2 && selectedEntityIndex == i){
+          strokeWeight(2);
+          stroke(255,255,0);
+        } else if (selectedIndex == -2 && selectedEntityIndex == i) {//if the current element is the element that has been selected
+          stroke(#0A03FF);//give that element a yellow border
+          strokeWeight(2);
+        } else {
+          noStroke();
+        }
         stage.entities.get(i).draw(this, g);//render the entity
+      }
     }
     players[currentPlayer].in3D=false;//set this player to be in 2D mode
     if (clients.size()>0){//if anyone is connected / you are connected to someone
@@ -65,15 +149,30 @@ void stageLevelDraw() {
 
     draw_mann(Scale*(players[currentPlayer].getX()-drawCamPosX), Scale*(players[currentPlayer].getY()+drawCamPosY), players[currentPlayer].getPose(), Scale*players[currentPlayer].getScale(), players[currentPlayer].getColor(), g);//draw this users player
     players[currentPlayer].stage=currentStageIndex;//update the stage this player is in
+    
+    if(settings.getDebugHitboxes()){
+      HashMap<Entity, ArrayList<Entity>> esb = computeEntityStacks(stage);
+      for (int i=0; i<stage.entities.size(); i++) {//render all the Entites on this stage
+        if (!stage.entities.get(i).isDead()){//if this entity is not dead
+          Collider2D box = createEntityStackBox(stage.entities.get(i),esb,0,0);
+          fill(#E03AFA,80);
+          if(box instanceof ComboBox2D){
+            fill(#F9FA3A,80);
+          }
+          rect(Scale*(box.getMin().x - drawCamPosX), Scale*(box.getMin().y + drawCamPosY),Scale*(box.getMax().x - box.getMin().x),Scale*(box.getMax().y - box.getMin().y));
+        }
+      }
+    }
+    
     //end of rendering 2D stage
   } else if (stage.type.equals("3Dstage")) {//if the stage is a 3D stage
     if (e3DMode) {//if 3D mode is turned on
       ArrayList<Collider3D> stageCollisions = generateLevel3DComboBox(stage);//generate the hitboxes for this stage
 
       if ((simulating && levelCreator) || !levelCreator){//if not in the level creator or not paused while in the level cretor
-        camera3DpositionSimulating(stageCollisions);//calculate the position of the 3D camera
+        camera3DpositionSimulating(stageCollisions,frameDT);//calculate the position of the 3D camera
       } else {//if paused and in the level creator
-        camera3DpositionNotSimulating();//calculate the manually controlled poisiton of the camera
+        camera3DpositionNotSimulating(frameDT);//calculate the manually controlled poisiton of the camera
       }
 
       camera(cam3Dx+DX, cam3Dy-DY, cam3Dz-DZ, cam3Dx, cam3Dy, cam3Dz, 0, 1, 0);//set the camera
@@ -82,8 +181,7 @@ void stageLevelDraw() {
       
       perspective(settings.getFOV(),width*1.0/height,0.5,1048576);//set the FOV and min/max draw distance for 3D
       
-      //TODO decouple this from frame rate
-      coinRotation+=3;//rotate the coins
+      coinRotation += (int)(0.1875*frameDT);//rotate the coins
       
       if (coinRotation>360) {//reset the coin totation if  it is over 360 degrees
         coinRotation-=360;
@@ -103,11 +201,12 @@ void stageLevelDraw() {
 
       //if proper shadows are enabled
       if ( settings.getShadows() > 1) {
+        StageComponentRenderContext shadowRenderContext = new StageComponentRenderContext(shadowMap, renderContext);
         shadowMap.beginDraw();//start the process of rendering to the depth buffer
         shadowMap.camera(cam3Dx+lightDir.x, cam3Dy+lightDir.y, cam3Dz+lightDir.z, cam3Dx, cam3Dy, cam3Dz, 0, 1, 0);//pocition the depth buffer camera
         shadowMap.background(0xffffffff); // Will set the depth to 1.0 (maximum depth) by default
         //render to the depth buffer
-        render3DLevel(shadowMap, stage,ppx,ppy,ppz,ppp,pps,ppc);
+        render3DLevel(shadowMap, stage,ppx,ppy,ppz,ppp,pps,ppc,shadowRenderContext);
         shadowMap.endDraw();//finish provideing data to the depth buffer and trigger the GPU to render it
 
 
@@ -115,7 +214,7 @@ void stageLevelDraw() {
         perepLightingPass();//prepair adn apply the lighting uniforms
       }
       
-      render3DLevel(g, stage,ppx,ppy,ppz,ppp,pps,ppc);//redner the level to what will be shown on the screen
+      render3DLevel(g, stage,ppx,ppy,ppz,ppp,pps,ppc,renderContext);//redner the level to what will be shown on the screen
 
       if ( settings.getShadows() > 1) {//if proper shadows are enabled
         resetShader();//turn the shadow shader off so UI elemtns render correctly
@@ -159,7 +258,7 @@ void stageLevelDraw() {
           stroke(#0A03FF);//give that element a yellow border
           strokeWeight(2);
         }
-        stage.parts.get(i).draw(g);//draw the element
+        stage.parts.get(i).draw(renderContext);//draw the element
         if (viewingItemContents&&viewingItemIndex==-1) {//if the current element has decided that you want to view it's contence but no element has been selected
           viewingItemIndex=i;//set the cuurent viewing item to this element
         }
@@ -258,7 +357,7 @@ void stageLevelDraw() {
 @param playerScale The scale to draw the player at
 @param playerColor The shirt color index of the player
 */
-void render3DLevel(PGraphics render, Stage stage,float playerX,float playerY, float playerZ,int playerPose,float playerScale,int playerColor) {
+void render3DLevel(PGraphics render, Stage stage,float playerX,float playerY, float playerZ,int playerPose,float playerScale,int playerColor, StageComponentRenderContext renderContext) {
   for (int i=0; stageLoopCondishen(i, stage); i++) {//loop through all elements in the stage
     render.strokeWeight(0);
     render.noStroke();
@@ -266,7 +365,7 @@ void render3DLevel(PGraphics render, Stage stage,float playerX,float playerY, fl
       render.stroke(#FFFF00);//give that element a yellow border
       render.strokeWeight(2);
     }
-    stage.parts.get(i).draw3D(render);//draw the element in 3D
+    stage.parts.get(i).draw3D(renderContext);//draw the element in 3D
     if (viewingItemContents && viewingItemIndex==-1) {//if the current element has decided that you want to view it's contence but no element has been selected
       viewingItemIndex=i;//set the cuurent viewing item to this element
     }
@@ -470,10 +569,69 @@ void perepLightingPass() {
 /**draws all the elements of a blueprint
  */
 void blueprintEditDraw() {
+  int frameDT = millis()-lastFrameTime;
   int selectIndex=-1;
   if (selecting) {//if you are currently using the selection tool
     selectIndex=colid_index(mouseX+camPos, mouseY-camPosY, workingBlueprint);//figure out what eleiment you are hovering over
   }
+  
+  StageComponentRenderContext renderContext = new StageComponentRenderContext(
+  g, Scale, camPos, camPosY, 0, new ArrayList<>(), players[currentPlayer],
+  (text) -> { 
+    //set display text
+    displayText = text;
+  },
+  (time) -> {
+    //set display text time
+    displayTextUntill = millis() + time;
+  },
+  E_pressed,
+  (rp) -> {
+    E_pressed = rp;  
+  },
+  stageIndex,
+  (newIndex) -> {
+    stageIndex = newIndex;
+    currentStageIndex = newIndex;
+  },
+  (pos) -> {
+    players[currentPlayer].setX(pos.x).setY(pos.y).setZ(pos.z);
+  },
+  (time) -> {
+    gmillis = millis() + time;
+  },
+  () -> {
+    selecting = false;
+    selectedIndex = -1;
+  },
+  (pos) -> {//set respawn pos 
+    respawnX = (int)pos.x;
+    respawnY = (int)pos.y;
+    respawnZ = (int)pos.z;
+  },
+  (setStageIndex) -> {
+    respawnStage = setStageIndex;
+  },
+  (in3Dmode) -> {
+    checkpointIn3DStage = in3Dmode;
+  },
+  editingBlueprint, coins, selectingBlueprint, levelCreator,
+  () -> {
+    coinCount++;
+  }, level_complete, (complete) -> {
+    level_complete = complete;
+  }, (end) -> {
+    reachedEnd = end;
+  }, null, soundHandler, new HashMap<>(), (n3D) -> {
+    e3DMode = n3D;
+  }, (viwing) -> {
+    viewingItemContents = viwing;
+  }, currentStageIndex, coinRotation, () ->{
+    WPressed = false;
+    SPressed = false;
+  }, null/*group provider*/
+  );//render context
+  
   if (workingBlueprint.type.equals("blueprint")) {//if the type is a normal blueprint
     e3DMode=false;//turn 3D mode off
     camera();//reset the camera
@@ -490,7 +648,7 @@ void blueprintEditDraw() {
         stroke(#0A03FF);
         strokeWeight(2);
       }
-      workingBlueprint.parts.get(i).draw(g);//draw this component
+      workingBlueprint.parts.get(i).draw(renderContext);//draw this component
       //why is this in the blurpeint drawerer?
       if (viewingItemContents&&viewingItemIndex==-1) {//if the current element has decided that you want to view it's contence but no element has been selected
         viewingItemIndex=i;//set the current viewing item to this element
@@ -502,14 +660,14 @@ void blueprintEditDraw() {
       cam3Dx=0;//force the camera to 0 0 0
       cam3Dy=0;
       cam3Dz=0;
-      camera3DpositionNotSimulating();//camera rotating 
+      camera3DpositionNotSimulating(frameDT);//camera rotating 
       cam3Dx=0;//reset the camera again for some reason
       cam3Dy=0;
       cam3Dz=0;
       camera(cam3Dx+DX, cam3Dy-DY, cam3Dz-DZ, cam3Dx, cam3Dy, cam3Dz, 0, 1, 0);//set the camera
       directionalLight(255, 255, 255, 0.8, 1, -0.35);//set up the lighting ofr old/off shadow modes
       ambientLight(102, 102, 102);
-      coinRotation+=3;//rotate the coins
+      coinRotation += (int)(0.1875*frameDT);//rotate the coins
       if (coinRotation>360){//reset the coin totation if  it is over 360 degrees
         coinRotation-=360;
       }
@@ -532,7 +690,7 @@ void blueprintEditDraw() {
           stroke(#0A03FF);
           strokeWeight(2);
         }
-        workingBlueprint.parts.get(i).draw3D(g);//draw the blurprint component
+        workingBlueprint.parts.get(i).draw3D(renderContext);//draw the blurprint component
         //why is this nessarry for a blueprint
         if (viewingItemContents&&viewingItemIndex==-1) {//if the current element has decided that you want to view it's contence but no element has been selected
           viewingItemIndex=i;//set the cuurent viewing item to this element
@@ -553,7 +711,7 @@ void blueprintEditDraw() {
           stroke(#0A03FF);
           strokeWeight(2);
         }
-        workingBlueprint.parts.get(i).draw(g);//draw sll the elements in the blueprint
+        workingBlueprint.parts.get(i).draw(renderContext);//draw sll the elements in the blueprint
         if (viewingItemContents&&viewingItemIndex==-1) {//if the current element has decided that you want to view it's contence but no element has been selected
           viewingItemIndex=i;//set the cuurent viewing item to this element
         }
@@ -565,7 +723,7 @@ void blueprintEditDraw() {
 /**Calculate the camera position for nomral 3D gameplay, including the cmera colliding with the stage between the normal position and the player
 @param stageCollision The hitboxes of the stage
 */
-void camera3DpositionSimulating(ArrayList<Collider3D> stageCollision) {
+void camera3DpositionSimulating(ArrayList<Collider3D> stageCollision,int dt) {
   //set the center position of the camera to be in the player
   cam3Dx=players[currentPlayer].getX();
   cam3Dy=players[currentPlayer].getY()-37;//camera Y pos in the middle of the body instead of the bottom
@@ -573,25 +731,25 @@ void camera3DpositionSimulating(ArrayList<Collider3D> stageCollision) {
   //handle roatation
   //TODO: decouple this from FPS
   if (cam_left) {//if the user is trying to rotate the camera left
-    xangle+=2;//increase the angle by a bit
+    xangle+=(int)(0.125*dt);//increase the angle by a bit
     if (xangle>240){//if the angle exceeds the limit
       xangle=240;//force it back to the limit
     }
   }
   if (cam_right) {//if the user is truong to rotate the camera right
-    xangle-=2;//decrese the angle by a bit
+    xangle-=(int)(0.125*dt);//decrese the angle by a bit
     if (xangle<190){//if hte angle exceeds the limit
       xangle=190;//force it back to the limit
     }
   }
   if (cam_up) {//if the user is trying  to rotate the camera up
-    yangle+=1;//increse the angle by a bit
+    yangle+=(int)(0.08*dt);//increse the angle by a bit
     if (yangle>=30){//if the angle exceeds the limit
       yangle=30;//force it back to the limit
     }
   }
   if (cam_down) {//if the user is trying  to rotate the camera down
-    yangle-=1;//decrease the angle by a bit
+    yangle-=(int)(0.08*dt);//decrease the angle by a bit
     if (yangle<10){//if the angle exceeds the limit
       yangle=10;//force it back to the limit
     }
@@ -694,45 +852,45 @@ Collider3D calcCameraHitBox(PVector near,PVector far){
 
 /**Calculate the position of the camera for 3D level creation. manual camera controll with almost no angle limits
 */
-void camera3DpositionNotSimulating() {
+void camera3DpositionNotSimulating(int dt) {
   //TODO decouple this from FPs
   if (space3D) {//if the user is attempting to go up
-    cam3Dy-=20;//move the camera postion up
+    cam3Dy-=(int)(1.25*dt);//move the camera postion up
   }
   if (shift3D) {//if the user is attempting to go down
-    cam3Dy+=20;//move the camrea position down
+    cam3Dy+=(int)(1.25*dt);//move the camrea position down
   }
   if (w3D) {//if the user is trying to move forwards
-    cam3Dx+=20*sin(radians(-xangle));//calulcate a new position forwards of the current position
-    cam3Dz+=20*cos(radians(-xangle));
+    cam3Dx+=(int)(1.25*dt)*sin(radians(-xangle));//calulcate a new position forwards of the current position
+    cam3Dz+=(int)(1.25*dt)*cos(radians(-xangle));
   }
   if (s3D) {//if the user is trying to move backwards
-    cam3Dx-=20*sin(radians(-xangle));//calculate a new position beckwards of the current position
-    cam3Dz-=20*cos(radians(-xangle));
+    cam3Dx-=(int)(1.25*dt)*sin(radians(-xangle));//calculate a new position beckwards of the current position
+    cam3Dz-=(int)(1.25*dt)*cos(radians(-xangle));
   }
   if (a3D) {//if the user is trying to move left
-    cam3Dx+=20*cos(radians(xangle));//calculate a new position left of the current position
-    cam3Dz+=20*sin(radians(xangle));
+    cam3Dx+=(int)(1.25*dt)*cos(radians(xangle));//calculate a new position left of the current position
+    cam3Dz+=(int)(1.25*dt)*sin(radians(xangle));
   }
   if (d3D) {//if the user is trying to move right
-    cam3Dx-=20*cos(radians(xangle));//calcukate a new position right of the player
-    cam3Dz-=20*sin(radians(xangle));
+    cam3Dx-=(int)(1.25*dt)*cos(radians(xangle));//calcukate a new position right of the player
+    cam3Dz-=(int)(1.25*dt)*sin(radians(xangle));
   }
 
   //bla bla bla camera rotations. if you can not figure this out look at the simulation position function
   if (cam_left) {
-    xangle+=2;
+    xangle+=max(1,(int)(0.125*dt));
   }
   if (cam_right) {
-    xangle-=2;
+    xangle-=max(1,(int)(0.125*dt));
   }
   if (cam_up) {
-    yangle+=1;
+    yangle+=max(1,(int)(0.08*dt));
     if (yangle>=90)
       yangle=89;
   }
   if (cam_down) {
-    yangle-=1;
+    yangle-=max(1,(int)(0.08*dt));
     if (yangle<0)
       yangle=0;
   }
@@ -747,9 +905,9 @@ void camera3DpositionNotSimulating() {
 //////////////////////////////////////////-----------------------------------------------------
 //start of the physics zone
 
-/**Preform p[hyscics calucaltions for the current player and all entities if nessarry.<br>
+/**Preform physcics calucaltions for the current player and all entities if nessarry.<br>
 note this method also preforms monitoring for the logic thread.
-Executed on the physcics thread
+Executed on the physcics thread.
 */
 void playerPhysics() {
   int calcingPlayer = currentPlayer;//store the current player
@@ -758,9 +916,10 @@ void playerPhysics() {
   if(level.stages.get(currentStageIndex).is3D){//if this stage is 3D then generate the 3D hitboxes as well
     stageBoxes3D = generateLevel3DComboBox(level.stages.get(currentStageIndex));
   }
+  HashMap<Entity, ArrayList<Entity>> entityStacks = computeEntityStacks(level.stages.get(currentStageIndex));
 
   //calculate the players physics
-  entityPhysics(players[calcingPlayer], level.stages.get(currentStageIndex),stageBoxes,stageBoxes3D);
+  entityPhysics(players[calcingPlayer], level.stages.get(currentStageIndex),stageBoxes,stageBoxes3D,entityStacks);
 
   //code specific to the current player
   if (players[calcingPlayer].getY()>720) {//kill the player if they go below the stage
@@ -845,6 +1004,7 @@ void playerPhysics() {
         entityStageBoxes = generateLevel2DComboBox(stage);
         entityStageBoxes3D = generateLevel3DComboBox(stage);
       }
+      HashMap<Entity, ArrayList<Entity>> stageEntityStacks = computeEntityStacks(stage);
       int stageIndex;
       //figure out the index of this stage
       for(stageIndex = 0;stageIndex < level.stages.size();stageIndex++){
@@ -863,7 +1023,7 @@ void playerPhysics() {
       //calculate the physics for each entity in this stage
       for (int i=0; i<stage.entities.size(); i++) {
         stage.entities.get(i).update(agentContext);
-        entityPhysics(stage.entities.get(i), stage, entityStageBoxes,entityStageBoxes3D);
+        entityPhysics(stage.entities.get(i), stage, entityStageBoxes,entityStageBoxes3D,stageEntityStacks);
       }
     }
   } else if (level.multyplayerMode!=2) {//if the level is not in co-op mode
@@ -871,7 +1031,7 @@ void playerPhysics() {
     EntityAgentContext agentContext = new EntityAgentContext(mspc,stageBoxes,stageBoxes3D,new Player[]{players[currentPlayer]},level.stages.get(currentStageIndex).entities);
     for (int i=0; i<level.stages.get(currentStageIndex).entities.size(); i++) {
       level.stages.get(currentStageIndex).entities.get(i).update(agentContext);
-      entityPhysics(level.stages.get(currentStageIndex).entities.get(i), level.stages.get(currentStageIndex),stageBoxes,stageBoxes3D);
+      entityPhysics(level.stages.get(currentStageIndex).entities.get(i), level.stages.get(currentStageIndex),stageBoxes,stageBoxes3D,entityStacks);
     }
   }
 
@@ -895,9 +1055,21 @@ void playerPhysics() {
 @param stage The stage the entity is on
 @param stageHitBoxs2D The 2D hitboxs for the stage
 @param stageHitBoxs3D The 3D hitboxs for the stage(if it has them)
+@param entityStacks The stacks of entities in this level
 */
-void entityPhysics(Entity entity, Stage stage, ArrayList<Collider2D> stageHitBoxs2D, ArrayList<Collider3D> stageHitBoxs3D) {
-  MovementManager movement = entity.getMovementmanager();//get the movement manager for this entity
+void entityPhysics(Entity entity, Stage stage, ArrayList<Collider2D> stageHitBoxs2D, ArrayList<Collider3D> stageHitBoxs3D,HashMap<Entity, ArrayList<Entity>> entityStacks) {
+  //create the context for getting a movement manager
+  EntityGetMovementManagerContext eMMContext = new EntityGetMovementManagerContext(){
+    public Player getCurrentPlayer(){
+      return players[currentPlayer];
+    }
+    
+    public MovementManager getCurrentPlayerMovementManager(){
+      return playerMovementManager;
+    }
+  };
+  
+  MovementManager movement = entity.getMovementmanager(eMMContext);//get the movement manager for this entity
   //if the movement manager is no movement manager then stop becasue it does not move on its own
   if (movement instanceof NoMovementManager) {
     return;
@@ -926,7 +1098,9 @@ void entityPhysics(Entity entity, Stage stage, ArrayList<Collider2D> stageHitBox
         if (!level_colide(newboxPos, stageHitBoxs2D)) {//check if the new posistion collids with anything
           //if it does not
           if (!entity.collidesWithEntites() || !entityCollide(entity, newboxPos, stage)) {//if this entity can collide with other entities check if this noew position would
-            entity.setX(newpos);//move the entity if all is good
+            pfid ++;
+            //the bottom entity works fine, it is those in top that are the problem
+            moveEntityStack(entity, entityStacks, offset,0,stageHitBoxs2D, stage);
           }
           //if it collided with the ground check if it can climb stairs
         } else if (entity.getVerticalVelocity()<0.008) {//check if the player is not falling
@@ -934,7 +1108,9 @@ void entityPhysics(Entity entity, Stage stage, ArrayList<Collider2D> stageHitBox
             newboxPos = entity.getHitBox2D(offset, -i);//generate a new hitbox
             if (!level_colide(newboxPos, stageHitBoxs2D)) {//if it does not hit something then
               //maby allow use of entites as stairs
-              entity.setX(newpos);//move the entity forwards (anti in ground will take care of moving the entity up)
+              pfid ++;
+              moveEntityStack(entity, entityStacks, offset,0,stageHitBoxs2D, stage);
+              //entity.setX(newpos);//move the entity forwards (anti in ground will take care of moving the entity up)
               break;
             }
           }
@@ -961,14 +1137,18 @@ void entityPhysics(Entity entity, Stage stage, ArrayList<Collider2D> stageHitBox
         if (!level_colide(newboxPos, stageHitBoxs2D)) {//check if the new posistion collids with anything
           //if the entity can coolide with other entites check if it is doing so, otherwise continue
           if (!entity.collidesWithEntites() || !entityCollide(entity, newboxPos, stage)) {
-            entity.setX(newpos);//move the entity if all is good
+            pfid ++;
+            moveEntityStack(entity, entityStacks, -offset,0,stageHitBoxs2D, stage);
+            //entity.setX(newpos);//move the entity if all is good
           }
         } else if (entity.getVerticalVelocity()<0.008) {//check if the player is not falling
           //check to see if the player can walk up a "step"
           for (int i=1; i<11; i++) {//check to see if the player can walk up a "step"
             newboxPos = entity.getHitBox2D(-offset, -i);//generate a new hitbox
             if (!level_colide(newboxPos, stageHitBoxs2D)) {
-              entity.setX(newpos);//move the entity backwards (anti in ground will take care of moving the entity up)
+              pfid ++;
+              moveEntityStack(entity, entityStacks, -offset,0,stageHitBoxs2D, stage);
+              //entity.setX(newpos);//move the entity backwards (anti in ground will take care of moving the entity up)
               break;
             }
           }
@@ -1000,16 +1180,39 @@ void entityPhysics(Entity entity, Stage stage, ArrayList<Collider2D> stageHitBox
     if (simulating || !levelCreator){
         //gravity
         //    d  =                      vi*t          + 0.5 * a * t^2
-        float pd = (entity.getVerticalVelocity()*mspc + 0.5*gravity*(float)Math.pow(mspc, 2));//calculate the new verticle position the player shoud be at
-        float newPos = pd +  entity.getY();
-        Collider2D newBox = entity.getHitBox2D(0, pd+0.5);
-        if (!level_colide(newBox, stageHitBoxs2D)) {//check if that location would be inside of the ground or ceiling
+        float pd = (entity.getVerticalVelocity()*mspc + 0.5*gravity*(float)Math.pow(mspc, 2));//pixel diffrence
+        float newPos = pd +  entity.getY();//calculate the new verticle position the player shoud be at
+        Collider2D newBox;
+        boolean movingUp = entity.getVerticalVelocity() < 0;
+        if(movingUp){//if this entity is moving up
+          //use the full hitbox of everything riding it
+          newBox = createEntityStackBox(entity, entityStacks,0,pd-2);
+        } else {//if this entity is moving down
+          //use just its hitbox
+          newBox = entity.getHitBox2D(0,pd+0.5);
+        }
+        if (!level_colide(newBox, stageHitBoxs2D) ) {//check if that location would be inside of the ground or ceiling
           //if the entity can coolide with other entites check if it is doing so, otherwise continue
-          if (!entity.collidesWithEntites() || !entityCollide(entity, newBox, stage)) {
+          if (movingUp || !entity.collidesWithEntites() || !entityCollide(entity, newBox, stage)) {
+            pfid ++;
             //if the new pos is not colliding with anything
             //           vf          =         vi                  +    a * t
             entity.setVerticalVelocity(entity.getVerticalVelocity()+gravity*mspc);//calculate the players new verticle velocity
-            entity.setY(newPos);//update the postiton of the player
+
+            //if moving in the up direction
+            //adjust the position of all riding entities
+            if(movingUp){
+              moveEntityStack(entity, entityStacks, 0, pd);
+            } else {
+              //moving down
+              //this prevetns entities from falling into eachother 
+              if(!(entity.collidesWithEntites() && entityCollide(entity, newBox, stage))){//if it can collide with entitites and it is not colliing right now
+                entity.setY(newPos);//update the postiton of the player
+              } else {
+                entity.setVerticalVelocity(0);//stop moving down/up
+              }
+            }
+            
           } else {//if you collided with an entity
             entity.setVerticalVelocity(0);//stop moving down/up
           }
@@ -1078,8 +1281,10 @@ void entityPhysics(Entity entity, Stage stage, ArrayList<Collider2D> stageHitBox
 
     if (movement instanceof PlayerMovementManager) {//if the entity is a player
       if (simulating||!levelCreator){
-        if (entity.getX()-camPos>(1280-settings.getScrollHorozontal())) {//move the camera if the player goes too close to the end of the screen
-          camPos=(int)(entity.getX()-(1280-settings.getScrollHorozontal()));
+        float aspectRatio = (float)settings.getResolutionHorozontal() / settings.getResolutionVertical();
+        int hMax = (int)(aspectRatio * 720); // to get the real virtual edge of the screen, multiply the sapct ration by the virtual height of the screen. on 16:9 this should come out to 1280
+        if (entity.getX()-camPos>(hMax-settings.getScrollHorozontal())) {//move the camera if the player goes too close to the end of the screen
+          camPos=(int)(entity.getX()-(hMax-settings.getScrollHorozontal()));
         }
 
         if (entity.getX()-camPos<settings.getScrollHorozontal()&&camPos>0) {//move the camera if the player goes too close to the end of the screen
@@ -1321,6 +1526,78 @@ void entityPhysics(Entity entity, Stage stage, ArrayList<Collider2D> stageHitBox
   }
 }
 
+/**Move an entire stack of entities by the given offset. Does not check for collison before moving. Rember to increment pfid before calling.
+@param base The entity at the base of the stack.
+@param entityStack The entire entity stack on this stage
+@param offsetX How far to move the stack in the x axis
+@param offsetY How far to moev the stack in the y axis
+*/
+void moveEntityStack(Entity base, HashMap<Entity, ArrayList<Entity>> entityStack, float offsetX, float offsetY){
+  //check this entities pfid
+  if(!base.updatePhysicsFrameNumber(pfid)){
+    return;
+  }
+  
+  //move this entity
+  base.setX(base.getX()+offsetX).setY(base.getY()+offsetY);
+  
+  //get any entities that are stacked on this one
+  ArrayList<Entity> stack = entityStack.get(base);
+  
+  //if there was nothing in the stack return
+  if(stack != null && !stack.isEmpty()){
+    //run this funcion on each entitiy in the stack
+    for(Entity sub: stack){
+      moveEntityStack(sub,entityStack,offsetX,offsetY);
+    }
+  }
+}
+
+/**Move an entire stack of entities by the given offset. Does not check for collison before moving. Rember to increment pfid before calling.
+@param base The entity at the base of the stack.
+@param entityStack The entire entity stack on this stage
+@param offsetX How far to move the stack in the x axis
+@param offsetY How far to moev the stack in the y axis
+@param stageHitBoxs2D The 2D ground hitboxes for the stage in question
+@param stage The stage in question, used for checking entity collisions
+*/
+void moveEntityStack(Entity base, HashMap<Entity, ArrayList<Entity>> entityStack, float offsetX, float offsetY, ArrayList<Collider2D> stageHitBoxs2D, Stage stage){
+  //check if this eneity has been moved as part of this stack yet
+  if(!base.updatePhysicsFrameNumber(pfid)){
+    return;
+  }
+  
+  //check if the new hitbox pos is valid
+  Collider2D newBox = base.getHitBox2D(offsetX,offsetY);
+  
+  if(level_colide(newBox, stageHitBoxs2D)){ //check if this new position would be valid
+    return;//if not, stop here
+  }
+  //check if this new position collides with another entity
+  if(base.collidesWithEntites() && entityCollide(base, newBox, stage)){
+    //if so don't move and stop
+    return;
+  }
+  
+  //move this entity
+  float newX = base.getX() + offsetX;
+  float newY = base.getY() + offsetY;
+  
+  base.setX(newX);
+  base.setY(newY);
+  
+  
+  //get any entities that are stacked on this one
+  ArrayList<Entity> stack = entityStack.get(base);
+  
+  //if there was nothing in the stack return
+  if(stack != null && !stack.isEmpty()){
+    //run this funcion on each entitiy in the stack
+    for(Entity sub: stack){
+      moveEntityStack(sub,entityStack,offsetX,offsetY, stageHitBoxs2D, stage);
+    }
+  }
+}
 
 /**Check if a point is inside of a solid object
 @param hitbox The hitbox to check for collision of
@@ -1362,7 +1639,7 @@ ArrayList<Collider2D> generateLevel2DComboBox(Stage stage){
   ComboBox2D comboBox = new ComboBox2D();
   
   for (int i=0; stageLoopCondishen(i, stage); i++) {//loop over all the objects in the stage
-    Collider2D objectBox = stage.parts.get(i).getCollider2D();
+    Collider2D objectBox = stage.parts.get(i).getCollider2D(level.groupProvider());
     //if the current object provided a hitbox
     if(objectBox != null){
       counter++;
@@ -1438,7 +1715,7 @@ ArrayList<Collider3D> generateLevel3DComboBox(Stage stage){
   ComboBox3D comboBox = new ComboBox3D();
   
   for (int i=0; stageLoopCondishen(i, stage); i++) {//loop over all the objects in the stage
-    Collider3D objectBox = stage.parts.get(i).getCollider3D();
+    Collider3D objectBox = stage.parts.get(i).getCollider3D(level.groupProvider());
     //if the current object provided a hitbox
     if(objectBox != null){
       counter++;
@@ -1506,7 +1783,7 @@ ArrayList<Collider3D> generateLevel3DComboBox(Stage stage){
 
 /**Test if an entity collides with other entities
 @param self The entity to check collision for
-@param hitbox The hitbox of the entity
+@param hitbox The hitbox of the entity, used to distinguish between the 2D and 3D verion of this function and as an offset from the entity
 @param stage The stage to check the collision of ther entities
 @return true if this entity colliders with any onther on the same stage
 */
@@ -1516,7 +1793,7 @@ boolean entityCollide(Entity self, Collider2D hitbox, Stage stage) {
 
 /**Test if an entity collides with other entities
 @param self The entity to check collision for
-@param hitbox The hitbox of the entity
+@param hitbox The hitbox of the entity, used to distinguish between the 2D and 3D verion of this function and as an offset from the entity
 @param stage The stage to check the collision of ther entities
 @return The entitiy that was collided with or null if no collison occored
 */
@@ -1528,7 +1805,7 @@ Collider2D entityCollideObject(Entity self, Collider2D hitbox, Stage stage) {
       Collider2D otherbox = other.getHitBox2D(0, 0);
       if (otherbox == null)//if the object has no collider then go to the next object
         continue;
-      if (collisionDetection.collide2D(hitbox, otherbox)) {//check if the objects collide
+      if (CollisionDetection.collide2D(hitbox, otherbox)) {//check if the objects collide
         return otherbox;
       }
     }
@@ -1537,7 +1814,7 @@ Collider2D entityCollideObject(Entity self, Collider2D hitbox, Stage stage) {
 }
 /**Test if an entity collides with other entities
 @param self The entity to check collision for
-@param hitbox The hitbox of the entity
+@param hitbox The hitbox of the entity, used to distinguish between the 2D and 3D verion of this function and as an offset from the entity
 @param stage The stage to check the collision of ther entities
 @return true if this entity colliders with any onther on the same stage
 */
@@ -1546,7 +1823,7 @@ boolean entityCollide(Entity self, Collider3D hitbox, Stage stage) {
 }
 /**Test if an entity collides with other entities
 @param self The entity to check collision for
-@param hitbox The hitbox of the entity
+@param hitbox The hitbox of the entity, used to distinguish between the 2D and 3D verion of this function and as an offset from the entity
 @param stage The stage to check the collision of ther entities
 @return The entitiy that was collided with or null if no collison occored
 */
@@ -1558,7 +1835,7 @@ Collider3D entityCollideObject(Entity self, Collider3D hitbox, Stage stage) {
       Collider3D otherbox = other.getHitBox3D(0, 0, 0);
       if (otherbox == null)//if the object has no collider then go to the next object
         continue;
-      if (collisionDetection.collide3D(hitbox, otherbox)) {//check if the objects collide
+      if (CollisionDetection.collide3D(hitbox, otherbox)) {//check if the objects collide
         return otherbox;
       }
     }
@@ -1576,8 +1853,8 @@ boolean player_kill(Collider2D hitbox, Stage stage) {
     StageComponent part = stage.parts.get(i);
     //if this part is a deth plane a nd the hitbox position is colliding with it
     if (part instanceof DethPlane) {
-      Collider2D dhb = part.getCollider2D();
-      if (dhb!=null && collisionDetection.collide2D(hitbox, dhb)) {
+      Collider2D dhb = part.getCollider2D(level.groupProvider());
+      if (dhb!=null && CollisionDetection.collide2D(hitbox, dhb)) {
         return true;
       }
     }
@@ -1594,7 +1871,7 @@ boolean player_kill(Collider2D hitbox, Stage stage) {
  */
 int colid_index(float x, float y, Stage stage) {
   for (int i=stage.parts.size()-1; i>=0; i--) {
-    if (stage.parts.get(i).colide(x, y, true)) {
+    if (stage.parts.get(i).colide(x, y, true,level.groupProvider())) {
       return i;
     }
   }
@@ -1610,7 +1887,7 @@ int colid_index(float x, float y, Stage stage) {
  */
 int colid_index(float x, float y, float z, Stage stage) {
   for (int i=stage.parts.size()-1; i>=0; i--) {
-    if (stage.parts.get(i).colide(x, y, z, true)) {
+    if (stage.parts.get(i).colide(x, y, z, true,level.groupProvider())) {
       return i;
     }
   }
@@ -1634,6 +1911,74 @@ boolean stageLoopCondishen(int i, Stage stage) {
   }
 }
 
+/**Check what entities are rideing eachother and create a collection of information that represents this relationship
+@param stage The stage to get the entity stacks for
+@return A map that given a specific entity, returns a list of all entities that are riding that entity.
+*/
+HashMap<Entity, ArrayList<Entity>> computeEntityStacks(Stage stage){
+  //in the future, figure out a 3D version of this
+  HashMap<Entity, ArrayList<Entity>> result = new HashMap<>();
+  ArrayList<StageEntity> entities = stage.entities;
+  for (int i=0; i<entities.size(); i++) {
+    //if this entity does not collide with othgers, then just ignore it, nothing could be sitting on top of it
+    if(!entities.get(i).collidesWithEntites()){
+      continue;
+    }
+    ArrayList<Entity> riders = new ArrayList<>();
+    Collider2D bottomEntityHitbox = entities.get(i).getHitBox2D(0,0);
+    //check agained all other entities
+    for(int j=0;j<entities.size();j++){
+      if(i==j){
+        continue;
+      }
+      //if this one does not collide, the skip it
+      if(!entities.get(j).collidesWithEntites()){
+        continue;
+      }
+      Collider2D topBaseBox = entities.get(j).getHitBox2D(0,0);
+      Collider2D topDownBox = entities.get(j).getHitBox2D(0,2.5);
+      //check if moving this entitiy down slightly would make it collide and check that it is not currenly colliding
+      //this order of checks should be more efficient as they are not likely to be near eachother to start with
+      if(CollisionDetection.collide2D(topDownBox,bottomEntityHitbox) && !CollisionDetection.collide2D(topBaseBox,bottomEntityHitbox)){
+        riders.add(entities.get(j));
+      }
+    }
+    if(!riders.isEmpty()){
+      result.put(entities.get(i),riders);
+    }
+  }
+  return result;
+}
+
+/**Create a 2D combo hitbox for a stack of entities
+@param base The entity at the bottom of the stack
+@param riders The current stage's collection of entities that are on top of eachother
+@param offsetX the X offset of the resulting hitbox
+@param offsetY the Y offset of the resulting hitbox
+@return A combo box contianing the hitbox data of the entire entity stack, or the hitbox of the base entity if nothing is rideing it
+*/
+Collider2D createEntityStackBox(Entity base, HashMap<Entity, ArrayList<Entity>> riders, float offsetX, float offsetY){
+  ArrayList<Entity> tmp = riders.get(base);
+  if(tmp == null){
+    return base.getHitBox2D(offsetX,offsetY);
+  }
+  ArrayList<Entity> riding = new ArrayList<>(tmp);//make a copy 
+  ComboBox2D combined = new ComboBox2D();
+  combined.addBox(base.getHitBox2D(offsetX,offsetY));
+  //this effectivly has to recursivly get the hitboxes but, i do not want to do recursion right now so we will do it in a loop
+  while(!riding.isEmpty()){
+    Entity top = riding.remove(0);//take the next entitiy
+    combined.addBox(top.getHitBox2D(offsetX,offsetY));
+    ArrayList<Entity> moreRiders = riders.get(top);
+    //note: this has the potential to add hitboex that allready have been added. this should not effect the end result of the computation but will increase the total compute time
+    //it may be a good idea to weed out duplicates right here but those checks may be more expensive then just allowing the duplications
+    if(moreRiders != null){
+      riding.addAll(moreRiders);
+    }
+  }
+  return combined;
+}
+
 /**Thread responcable for ticking the logic baord tick
  */
 class LogicThread extends Thread {
@@ -1650,11 +1995,13 @@ class LogicThread extends Thread {
       if (millis()-lastRun>=20) {//once 20 millisecconds have passed seince the last tick
         //System.out.println(millis()-lastRun);
         lastRun=millis();//update the time of the last tick
-        level.logicBoards.get(level.tickBoard).tick();//tick the logic board
+        LogicComponentTickingContext context_t = new LogicComponentTickingContext(level.variables,level.groupProvider(),e3DMode,(d)->e3DMode=d,(sound)->level.sounds.get(sound));
+        level.logicBoards.get(level.tickBoard).tick(context_t);//tick the logic board
         //activate world interaction on all stage components that require it
         for (int i=0; i<level.stages.size(); i++) {
+          WorldInteractionsContext context = new WorldInteractionsContext(level.multyplayerMode,level.groupProvider(),currentNumberOfPlayers,i,players,level.variables);
           for (int j=0; j<level.stages.get(i).interactables.size(); j++) {
-            level.stages.get(i).interactables.get(j).worldInteractions(i);
+            level.stages.get(i).interactables.get(j).worldInteractions(context);
           }
         }
       }

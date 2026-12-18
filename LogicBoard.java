@@ -2,13 +2,13 @@ import processing.core.*;
 import processing.data.*;
 import java.util.ArrayList;
 import java.util.function.Function;
+import java.io.File;
 /**The strcture that stores and processes logic components
 */
 public class LogicBoard implements Serialization {//stores all the logic components
 
   public static final Identifier ID = new Identifier("LogicBoard");
 
-  static transient skiny_mann source;
   public String name="This value has not been initilized, If you can see this report it as a bug";//temp name
   public ArrayList<LogicComponent> components=new ArrayList<>();
   /*Load a logic board from a saved file
@@ -59,7 +59,7 @@ public class LogicBoard implements Serialization {//stores all the logic compone
     for (int i=0; i<components.size(); i++) {
       logicComponents.setJSONObject(i+1, components.get(i).save());//save each component to the file
     }
-    source.saveJSONArray(logicComponents, source.rootPath+"/"+name+".json");
+    logicComponents.save(new File(Util.rootPath+"/"+name+".json"),null);
     return "/"+name+".json";
   }
 
@@ -87,9 +87,9 @@ public class LogicBoard implements Serialization {//stores all the logic compone
 
   /**Process a single tick of this logic board. Ticking each logic component once
   */
-  public void tick() {//tick each component once
+  public void tick(LogicComponentTickingContext context) {//tick each component once
     for (int i=0; i<components.size(); i++) {//process a tick on each component
-      components.get(i).tick();
+      components.get(i).tick(context);
     }
     for (int i=0; i<components.size(); i++) {//copy the processed outputs of each component to the approprate input terminals
       components.get(i).sendOut();
@@ -101,9 +101,18 @@ public class LogicBoard implements Serialization {//stores all the logic compone
   
   /**Tick this logic board 256 times with no delay inbetween ticks
   */
-  public void superTick() {//
+  public void superTick(LogicComponentTickingContext context) {//
     for (int i=0; i<256; i++) {
-      tick();
+      tick(context);
+    }
+  }
+  /**Finalize the initialization of the components
+  @param render The surface to render the componets to
+  @param scale The ui scale to use for the components
+  */
+  public void initComponents(PGraphics render, float scale){
+    for(int i=0;i<components.size();i++){
+      components.get(i).commonInit(scale,render);
     }
   }
   

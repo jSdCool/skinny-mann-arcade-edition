@@ -57,39 +57,48 @@ class Goal extends StageComponent {//ground component
   }
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
+  @Override
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
-    float x2 = (x+group.xOffset)-source.drawCamPosX, y2 = (y+group.yOffset);
-    render.fill(255);
-    render.rect(source.Scale*x2, source.Scale*(y2+source.drawCamPosY), source.Scale*50, source.Scale*50);
-    render.rect(source.Scale*(x2+100), source.Scale*(y2+source.drawCamPosY), source.Scale*50, source.Scale*50);
-    render.rect(source.Scale*(x2+200), source.Scale*(y2+source.drawCamPosY), source.Scale*50, source.Scale*50);
-    render.fill(0);
-    render.rect(source.Scale*(x2+50), source.Scale*(y2+source.drawCamPosY), source.Scale*50, source.Scale*50);
-    render.rect(source.Scale*(x2+150), source.Scale*(y2+source.drawCamPosY), source.Scale*50, source.Scale*50);
+    //float x2 = (x+group.xOffset)-source.drawCamPosX, y2 = (y+group.yOffset);
+    PVector s1Pos = context.scaleCoord(x,y);
+    PVector s2Pos = context.scaleCoord(x+100,y);
+    PVector s3Pos = context.scaleCoord(x+200,y);
+    PVector s4Pos = context.scaleCoord(x+50,y);
+    PVector s5Pos = context.scaleCoord(x+150,y);
+    float scaled50 = context.scale(50);
+    context.render.fill(255);
+    context.render.rect(s1Pos.x, s1Pos.y, scaled50, scaled50);
+    context.render.rect(s2Pos.x, s2Pos.y, scaled50, scaled50);
+    context.render.rect(s3Pos.x, s3Pos.y, scaled50, scaled50);
+    context.render.fill(0);
+    context.render.rect(s4Pos.x, s4Pos.y, scaled50, scaled50);
+    context.render.rect(s5Pos.x, s5Pos.y, scaled50, scaled50);
 
-    Collider2D playerHitBox = source.players[source.currentPlayer].getHitBox2D(0,0);
+    Collider2D playerHitBox = context.get2DPlayerHitbox();
 
-    if (source.collisionDetection.collide2D(playerHitBox,Collider2D.createRectHitbox(x+group.xOffset,y+group.yOffset-50,250,100))) {
-      if (!source.level_complete) {
-        source.level.logicBoards.get(source.level.levelCompleteBoard).superTick();
+    if (CollisionDetection.collide2D(playerHitBox,Collider2D.createRectHitbox(x+group.xOffset,y+group.yOffset-50,250,100))) {
+      if (!context.getLevelComplete()) {
+        //TODO make this run on the logic thread!!!
+        context.getLevelCompleteLogicBoard().superTick(new LogicComponentTickingContext(context.getVariables(),context.getGroupProvider(),false,(d)->context.set3DMode(d), (sound) -> context.getLevelSound(sound)));
       }
-      if (source.level.multyplayerMode!=2) {
-        source.level_complete=true;
+      if (context.getMultyplayerMode()!=2) {
+        context.completeLevel();
       } else {
-        source.reachedEnd=true;
+        context.setEndReached();
       }
     }
   }
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw3D(PGraphics render) {
+  @Override
+  public void draw3D(StageComponentRenderContext context) {
   }
   /**used for mouse click detecteion
   @param x The x position of the mouse
@@ -97,8 +106,9 @@ class Goal extends StageComponent {//ground component
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -111,13 +121,15 @@ class Goal extends StageComponent {//ground component
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D(){ 
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){ 
     return null;
   }
   /**Convert this component to a byte representation that can be sent over the network or saved to a file.<br>

@@ -1,12 +1,31 @@
 if you get a trojan waring from windows defender check this link
 https://github.com/processing/processing4/wiki/Troubleshooting#viruses-and-trojans
 
+0.10.2_Early_Access
++added: crash report system
++added: frame rate setting
+-changed: settings version is now 6 
+-changed: decoupled various animations from the frame rate(unless FPS too high)
+-changed: increased 2D camera speed in level creator
+-fixed: new blueprints would be saved in the incorrect folder on non windows platforms
++added: debug display: stage index
++added: debug display: current stage index
++added: debug display: player z position
++added: entity on entity movement interactions. Note: no entities currently utilize this system 
++added: entities can now be selected in the level creator
++added: entities can now have modular configurable properties
++added: new setting, sound backend with options of Processing and Minim. Processing is the default unless your on linux then Minim is the default due to bugs in Ubuntu 26.04 that caused processing's sound lib to not work.
+-fixed: horizontal scrolling location is now based on the window aspect ratio and not the location of a 16:9 window
+-changed: horizontal scrolling setting slider max value is not limited based on the window aspect ratio
+-fixed: window is not titled correctly 
+-fixed: text on loading screen is now correctly positioned for different aspect ratios :tm:
+
 0.10.1_Early_Access
 -changed: made multiplayer networking faster
 -changed: component property configuration is now modular, the select tab in the tool box will look slightly different
 -changed: editing a signs text now lets you set the number of lines as well as individually edit the content on each line. Additionally editing the signs text is now done in the modern text box system
--added: Alien entity. Moves over a limited distance. Will "see" a player that is within a certain distance and attempt to reach them. Will only attack the player in the direction it is facing.
--added: Alien entity to levels 15 and 16
++added: Alien entity. Moves over a limited distance. Will "see" a player that is within a certain distance and attempt to reach them. Will only attack the player in the direction it is facing.
++added: Alien entity to levels 15 and 16
 
 
 0.10.0_Early_Access

@@ -6,7 +6,8 @@ import processing.core.*;
 /**Checkpoint stage component
 */
 public class CheckPoint extends StageComponent {
-  static transient skiny_mann source;
+  /**The checkpoint id
+  */
   public static final Identifier ID = new Identifier("check_point");
   /**Load a checkpoint from saved JOSN data
   @param data The JSON Object containing the check point data
@@ -61,60 +62,62 @@ public class CheckPoint extends StageComponent {
 
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
+  public void draw(StageComponentRenderContext context) {
+  PGraphics render = context.getRender();
+    Group group=getGroup(context.getGroupProvider());
     //TODO: move this off the render thread
     if (!group.visable)
       return;
     //check if the player is on top of the check point so we can turn the pole yellow and set their spawn point
-    Collider2D playerBox=source.players[source.currentPlayer].getHitBox2D(0,0);
+    Collider2D playerBox=context.get2DPlayerHitbox();
     boolean po=false;
-    if (source.collisionDetection.collide2D(playerBox,new Collider2D(new PVector[]{new PVector(x-3,y-60),new PVector(x+3,y-60),new PVector(x+3,y),new PVector(x-3,y)}))) {
-      source.respawnX=(int)x;
-      source.respawnY=(int)y;
-      source.respawnStage=source.currentStageIndex;
+    if (CollisionDetection.collide2D(playerBox,new Collider2D(new PVector[]{new PVector(x-3,y-60),new PVector(x+3,y-60),new PVector(x+3,y),new PVector(x-3,y)}))) {
+      context.setRespawnPosition(x,y,z);
+      context.setRespawnStage(context.getCurrentStageIndex());
       po=true;
-      source.checkpointIn3DStage=false;
+      context.setCheckpointIn3D(false);
     }
 
-    float x2=(x+group.xOffset)-source.drawCamPosX;
-    float y2=(y+group.yOffset)+source.drawCamPosY;
-    if (po)
+    float x2=(x+group.xOffset)-context.cameraX();
+    float y2=(y+group.yOffset)+context.cameraY();
+    if (po) {
       render.fill(-1719293);
-    else
+    } else {
       render.fill(-4605510);
-    render.rect((x2-3)*source.Scale, (y2-60)*source.Scale, 5*source.Scale, 60*source.Scale);
+    }
+    float scale = context.scale();
+    render.rect((x2-3)*scale, (y2-60)*scale, 5*scale, 60*scale);
     render.fill(-1441277);
-    render.triangle(x2*source.Scale, (y2-60)*source.Scale, x2*source.Scale, (y2-40)*source.Scale, (x2+30)*source.Scale, (y2-50)*source.Scale);
+    render.triangle(x2*scale, (y2-60)*scale, x2*scale, (y2-40)*scale, (x2+30)*scale, (y2-50)*scale);
   }
 
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The context for the render
   */
-  public void draw3D(PGraphics render) {
-    Group group=getGroup();
+  public void draw3D(StageComponentRenderContext context) {
+    PGraphics render = context.getRender();
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
     //check if the player is on top of the check point so we can turn the pole yellow and set their spawn point
-    Collider3D playerBox = source.players[source.currentPlayer].getHitBox3D(0,0,0);
+    Collider3D playerBox = context.get3DPlayerHitbox();
     boolean po=false;
-    if (source.collisionDetection.collide3D(playerBox,new Collider3D(new PVector[]{ new PVector(x-3,y-60,z-3),new PVector(x+3,y-60,z-3),new PVector(x+3,y,z-3),new PVector(x-3,y,z-3),new PVector(x-3,y-60,z+3),new PVector(x+3,y-60,z+3),new PVector(x+3,y,z+3),new PVector(x-3,y,z+3) } ))) {
-      source.respawnX=(int)x;
-      source.respawnY=(int)y;
-      source.respawnZ=(int)source.players[source.currentPlayer].z;
-      source.respawnStage=source.stageIndex;
-      source.checkpointIn3DStage=true;
+    if (CollisionDetection.collide3D(playerBox,new Collider3D(new PVector[]{ new PVector(x-3,y-60,z-3),new PVector(x+3,y-60,z-3),new PVector(x+3,y,z-3),new PVector(x-3,y,z-3),new PVector(x-3,y-60,z+3),new PVector(x+3,y-60,z+3),new PVector(x+3,y,z+3),new PVector(x-3,y,z+3) } ))) {
+      context.setRespawnPosition(x,y,z);
+      context.setRespawnStage(context.getCurrentStageIndex());
+      context.setCheckpointIn3D(true);
       po=true;
     }
 
 
-    if (po)
+    if (po){
       render.fill(-1719293);
-    else
+    } else {
       render.fill(-4605510);
+    }
     //strokeWeight(0);
     render.translate((x+group.xOffset), (y+group.yOffset)-30, (z+group.zOffset));
     render.box(4, 60, 4);
@@ -131,8 +134,9 @@ public class CheckPoint extends StageComponent {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -150,8 +154,9 @@ public class CheckPoint extends StageComponent {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, float z, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, float z, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -165,13 +170,15 @@ public class CheckPoint extends StageComponent {
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
+  @Override
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D(){ 
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){ 
     return null;
   }
   

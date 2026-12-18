@@ -1709,21 +1709,6 @@
     "rotateZ": 0
   },
   {
-    "color": -13487564,
-    "rotation": 1,
-    "type": "sloap",
-    "dz": 0,
-    "y1": -2690,
-    "x1": 8550,
-    "y2": -2580,
-    "x2": 8690,
-    "z": 0,
-    "rotateX": 0,
-    "rotateY": 0,
-    "group": -1,
-    "rotateZ": 0
-  },
-  {
     "dx": 390,
     "color": -13487564,
     "dy": 20,
@@ -3540,6 +3525,21 @@
     "y": -2590,
     "type": "coin",
     "group": -1
+  },
+  {
+    "color": -13487564,
+    "rotation": 1,
+    "type": "sloap",
+    "dz": 0,
+    "y1": -2690,
+    "x1": 8550,
+    "y2": -2610,
+    "x2": 8670,
+    "z": 0,
+    "rotateX": 0,
+    "rotateY": 0,
+    "group": -1,
+    "rotateZ": 0
   },
   {
     "x": 2375,

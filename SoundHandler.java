@@ -1,52 +1,41 @@
 //version 2.1.0
 import processing.core.*;
-import ddf.minim.*;
 import java.util.ArrayList;
+import java.util.HashMap;
 /**The game's sound engine and sound loader
 */
-public class SoundHandler extends Thread {
-  Minim minim;
-  AudioPlayer[] music[], queue, sounds,narrations;
-  ArrayList<AudioPlayer> levelSounds = new ArrayList<>(),levelNarrations = new ArrayList<>();
-  private AudioPlayer []cSound=new AudioPlayer[3];//sound queue
-  PApplet ggn;
-  private int musNum=0, currentMusicTrack=0, trackToSwitchTo=0;
-  private float masterVolume=1, musicVolume=1, sfxVolume=1, prevVol=1,narrationVolume=1;
-  private boolean switchMusicTrack=false, keepAlive=true, enableSounds=false, startMusic=false;
+public abstract class SoundHandler extends Thread {
+  
+  private float masterVolume=1, musicVolume=1, sfxVolume=1, narrationVolume=1;
+  private boolean keepAlive=true;
+  
+  private static SoundHandler instance;
+  
+  private static HashMap<String, SoundHandlerFactory> backends = new HashMap<>();
+  
+  static {
+    backends.put("processing", ProcessingSoundHandler::new);
+    backends.put("minim", MinimSoundHandler::new);
+  }
 
-  /**Create a new sound handler with the given music tracks and global sound and narration files.<br>
-  Handles the porcess of actually loading the sound files
-  @param musicFiles A 2D array of file paths to the muisc files for each track
-  @param soundsFiles An array of file paths to the sound files
-  @param narrationFiles An array of file paths to the narration files
-  @param X A reffence to the surface the sounds will be played from
+  ///**Create a new sound handler with the given music tracks and global sound and narration files.<br>
+  //Handles the porcess of actually loading the sound files
+  //@param musicFiles A 2D array of file paths to the muisc files for each track
+  //@param soundsFiles An array of file paths to the sound files
+  //@param narrationFiles An array of file paths to the narration files
+  //@param X A reffence to the surface the sounds will be played from
+  //*/
+  //private SoundHandler(String[][] musicFiles, String[] soundsFiles, String[] narrationFiles,PApplet X)
+  
+  /**Default constructor for the sound handler base, sets the instance and starts the thread!
   */
-  private SoundHandler(String[][] musicFiles, String[] soundsFiles, String[] narrationFiles,PApplet X) {
-    minim = new Minim(X);
-    music=new AudioPlayer[musicFiles.length][];
-    for (int i=0; i<musicFiles.length; i++) {//set the size of the music tracks
-      music[i]=new AudioPlayer[musicFiles[i].length];
-    }
-    queue = new AudioPlayer[8];//create the sound queue
-    sounds=new AudioPlayer[soundsFiles.length];
-    for (int i =0; i<soundsFiles.length; i++) {//load the included game sounds
-      sounds[i]=minim.loadFile(soundsFiles[i]);
-    }
-    ggn=X;//set the parent application to run sounds through
-
-    for (int i =0; i<musicFiles.length; i++) {
-      for (int j=0; j<musicFiles[i].length; j++) {
-        music[i][j]=minim.loadFile(musicFiles[i][j]);//load the music files
-      }
-    }
-    narrations = new AudioPlayer[narrationFiles.length];
-    for(int i=0;i<narrations.length;i++){
-      narrations[i] = minim.loadFile(narrationFiles[i]);//load the narrations
-    }
+  protected SoundHandler(){
+    instance = this;
     start();//start the independednt sound handler thread
   }
 
-  /**The thread the sound handler runs on
+  /**The thread the sound handler runs on.
+  DO NOT OVERRIDE!!
   */
   public void run() {
     try {
@@ -54,154 +43,22 @@ public class SoundHandler extends Thread {
         tick();
         Thread.sleep(10);//wait 10ms before handling things again. This lowers CPU useage and prevent the audio from being studdery from over interation
       }
-    }  catch(Exception i) {
+    } catch(Exception i) {
       System.out.println("the sound handler ran into an error");
       i.printStackTrace();
-      ((skiny_mann)ggn).handleError(i);
+      throw new RuntimeException("Soundhanlder ran into an error!",i);
     }
   }
   
   /**Process a single tick of the sound handler, This is what actually handels the sounds
   */
-  private void tick() {
-    if (enableSounds) {//if sounds are enabled right now
-      if (startMusic) {//if the music should be started
-        music[currentMusicTrack][musNum].rewind();
-        music[currentMusicTrack][musNum].play();
-        music[currentMusicTrack][musNum].setGain(linearToDb(masterVolume * musicVolume));//play the next music track
-        startMusic=false;
-      }
-
-      if (prevVol!=masterVolume*musicVolume) {//if the volume changed
-        music[currentMusicTrack][musNum].setGain(linearToDb(masterVolume * musicVolume));
-        //music[currentMusicTrack][musNum].amp(masterVolume*musicVolume);//change the volume of the currently playing music track
-        prevVol=masterVolume*musicVolume;
-        if (musicVolume*masterVolume==0) {//if the new volume is 0
-          music[currentMusicTrack][musNum].pause();//stop the music (so the console does not get spammed with warnings)
-          music[currentMusicTrack][musNum].rewind();
-        }
-      }
-
-      if (!music[currentMusicTrack][musNum].isPlaying()&& musicVolume*masterVolume!=0) {//if the current song has ended
-        musNum++;//switch to the next song
-        if (musNum==music[currentMusicTrack].length){//if rached the end of the track go back to the start
-          musNum=0;
-        }
-        music[currentMusicTrack][musNum].rewind();
-        music[currentMusicTrack][musNum].play();
-        music[currentMusicTrack][musNum].setGain(linearToDb(masterVolume * musicVolume));//play the music
-        //there appears to be a bug in the audio librarie that prevents passing the volume as a parameter in play from working
-        //so we will manualy set the volume imedatly after
-        //what is weird is that play just calls the amp method under the hood 
-      }
-
-      playSound(cSound, 0);//do sound slot 1
-      playSound(cSound, 1);//do sound slot 2
-      playSound(cSound, 2);//do sound slot 3
-
-
-      //hanle switching music tracks
-      //just one of the features of the sound handler we do not currently use, why did i devlop all of this?
-      if (switchMusicTrack && trackToSwitchTo != currentMusicTrack) {//if switcing track and the track to switch to is not the current track
-        if (trackToSwitchTo>=0 && trackToSwitchTo<music.length) {//bounds check
-          music[currentMusicTrack][musNum].pause();//stop the music on the current track
-          currentMusicTrack=trackToSwitchTo;//switch the track to the new one
-          music[currentMusicTrack][musNum].rewind();
-          music[currentMusicTrack][musNum].play();//play the music on the other track
-          music[currentMusicTrack][musNum].setGain(linearToDb(masterVolume*musicVolume));//stupid volume fix
-        }
-      }
-    }
-  }
+  abstract protected void tick();
 
   /**Add a sound to the sound queue
   @param soundNum The numberical Id of the sound to play
   */
-  public void addToQueue(int soundNum) {
-    AudioPlayer sound;
-    if (soundNum<sounds.length) {//if the id is in the range of the global sunds
-      sound=sounds[soundNum];//set the sound to the global sound
-    } else {//if the id was in the grane of level specific sounds
-      sound=levelSounds.get(soundNum-sounds.length);//set the sound to the specific level sound
-    }
-    //find the correct place in the queue to put the sound
-    //note to self, use an actual queue structure for this in the future
-    if (queue[0]==null) {
-      queue[0]=sound;
-      return;
-    }
-    if (queue[1]==null) {
-      queue[1]=sound;
-      return;
-    }
-    if (queue[2]==null) {
-      queue[2]=sound;
-      return;
-    }
-    if (queue[3]==null) {
-      queue[3]=sound;
-      return;
-    }
-    if (queue[4]==null) {
-      queue[4]=sound;
-      return;
-    }
-    if (queue[5]==null) {
-      queue[5]=sound;
-      return;
-    }
-    if (queue[6]==null) {
-      queue[6]=sound;
-      return;
-    }
-    if (queue[7]==null) {
-      queue[7]=sound;
-      return;
-    }
-    //if no place in the queue was found then lets just pretend that was never queued
-  }
+  public abstract void addToQueue(int soundNum);
   
-  /**Check if a sound is done in the currently playing slot
-  @param R The sound to check
-  */
-  private boolean moveUp(AudioPlayer R) {
-    if (R==null){//if the sound is null then return true, null can be moved up
-      return true;
-    }
-    if (!R.isPlaying()){//if the sound is not playing then return true, it can be moved up
-      return true;
-    }
-    //if it is playing then it can not be moved up
-    return false;
-  }
-  
-  private float linearToDb(float value) {
-  if (value <= 0.0001f) return -80; // effectively silent
-    return 20f * (float)Math.log10(value);
-  }
-  
-  /**Try to play a sound
-  @param R The list of currently playing sounds
-  @param n The index of the slot to process playing for
-  */
-  private void playSound(AudioPlayer[] R, int n) {
-    if (moveUp(R[n])) {//if this slot is readdy to get the next sound
-
-      R[n]=queue[0];//grab the first element from the queue
-      if (R[n]!=null){//if something was grabbed
-        if (masterVolume*sfxVolume!=0){//if the sound is turned on
-          R[n].rewind();
-          R[n].play();
-          R[n].setGain(linearToDb(masterVolume * sfxVolume));
-        }
-      }
-      //move all items in the queue up by 1
-      for (int i =0; i<7; i++) {
-        queue[i]=queue[i+1];
-      }
-      queue[7]=null;//empty the last slot in the queue
-    }
-  }
   /**Set the master volume.<br>
   For some reason I have been too lazy to implment a setting to adjust this
   @param volume The new master volume
@@ -227,6 +84,30 @@ public class SoundHandler extends Thread {
   public void setNarrationVolume(float volume){
     narrationVolume = volume;
   }
+  /**Get the current master volume
+  @return The current master volume
+  */
+  public float getMasterVolume(){
+    return masterVolume;
+  }
+  /**Get the current volume music will play at
+  @return The volume music will play at
+  */
+  public float getMusicVolume(){
+    return musicVolume;
+  }
+  /**Get the volume sounds will play at
+  @return The volume sounds will play at
+  */
+  public float getSoundsVolume(){
+    return sfxVolume;
+  }
+  /**Get the volume narrations will play at
+  @return the volume narrations will play at
+  */
+  public float getNarrationVolume(){
+    return narrationVolume;
+  }
   
   /**Create a new sound handler builder
   @param a The surface to build the sound handler for
@@ -238,174 +119,75 @@ public class SoundHandler extends Thread {
   /**Change the music track to a diffrent one
   @param track The new music track index to switch to
   */
-  public void setMusicTrack(int track) {
-    trackToSwitchTo=track;
-    switchMusicTrack=true;
-  }
+  public abstract void setMusicTrack(int track);
+
   /**Start the sound handler, this must be done after creating the soud hander
   */
-  public void startSounds() {
-    enableSounds=true;
-    startMusic=true;
-  }
+  public abstract void startSounds();
+
   /**Stop the sound handler from playing any new sounds and pause any currenly playing music
   */
-  public void stopSounds() {
-    enableSounds=false;
-    music[currentMusicTrack][musNum].pause();
-  }
+  public abstract void stopSounds();
+
   /**Register a new level sound
   @param path The path to the sound file
   @return The id of the newly registered sound
   */
-  public int registerLevelSound(String path) {
-    AudioPlayer sound = minim.loadFile(path);
-    int id =sounds.length+levelSounds.size();
-    levelSounds.add(sound);
-    return id;
-  }
+  public abstract int registerLevelSound(String path);
+
   /**Register a new level narration sound
   @param path The path to the sound file
   @return The id of the newly registered narration
   */
-  public int registerLevelNarration(String path){
-    AudioPlayer sound = minim.loadFile(path);
-    int id = narrations.length+levelNarrations.size();
-    levelNarrations.add(sound);
-    return id;
-  }
+  public abstract int registerLevelNarration(String path);
+
   /**Check if a sound is currently playing
   @param n The id of the sound to check
   @return true if the specified sound is playing
   */
-  public boolean isPlaying(int n) {
-    if (n<sounds.length) {//check for the global sound range
-      return sounds[n].isPlaying();
-    } else {
-      return levelSounds.get(n-sounds.length).isPlaying();
-    }
-  }
+  public abstract boolean isPlaying(int n);
+
   /**Check if a sound is currently in the sound queue
   @param n The id of the sound to check
   @return true if the specified sound is in the sound queue
   */
-  public boolean isInQueue(int n) {
-    AudioPlayer s;
-    if (n<sounds.length) {
-      s= sounds[n];
-    } else {
-      s= levelSounds.get(n-sounds.length);
-    }
-    for (int i=0; i<queue.length; i++) {
-      if (queue[i]!=null&&s.equals(queue[i])) {
-        return true;
-      }
-    }
-    return false;
-  }
+  abstract public boolean isInQueue(int n);
+
   /**Remove a sound from the queue before it is played
   @param n The id of the sound to remove
   */
-  public void cancleSound(int n) {
-    AudioPlayer s;
-    //get the sound
-    if (n<sounds.length) {
-      s = sounds[n];
-    } else {
-      s= levelSounds.get(n-sounds.length);
-    }
-    //check if it is currently playing
-    if (s.isPlaying()) {
-      //if so stop it
-      s.pause();
-      return;
-    }
-    //go through the queue and check for the sounds
-    for (int i=0; i<queue.length; i++) {
-      if (queue[i]!=null&&s.equals(queue[i])) {
-        //removeing it if it is found
-        queue[i]=null;
-        return;
-      }
-    }
-  }
+  abstract public void cancleSound(int n);
   
   /**Play the given narration
   @param n The id of the narration to play
   */
-  public void playNarration(int n){
-    AudioPlayer sound;
-    //get the narration
-    if (n<narrations.length) {
-      sound=narrations[n];
-    } else {
-      sound=levelNarrations.get(n-narrations.length);
-    }
-    //play it
-    sound.rewind();
-    sound.play();
-    sound.setGain(linearToDb(masterVolume*narrationVolume));
-    //System.out.println(masterVolume*narrationVolume);
-  }
+  abstract public void playNarration(int n);
+
   /**Check if a narration is currently playing
   @param n The id of the narration to check
   @return true if the specified narration is playing
   */
-  public boolean isNarrationPlaying(int n){
-    if (n<narrations.length) {
-      return narrations[n].isPlaying();
-    } else {
-      return levelNarrations.get(n-narrations.length).isPlaying();
-    }
-  }
+  abstract public boolean isNarrationPlaying(int n);
+
   /**check if any narrations are playing
   @return true if any narration is playing
   */
-  public boolean anyNarrationPlaying(){
-    for(AudioPlayer s: narrations){
-      if(s.isPlaying()){
-        return true;
-      }
-    }
-    for(AudioPlayer s: levelNarrations){
-      if(s.isPlaying()){
-        return true;
-      }
-    }
-    
-    return false;
-  }
+  abstract public boolean anyNarrationPlaying();
+
   /**Stops the given narrtation if it is playing
   @param n The id of the narration to stop
   */
-  public void stopNarration(int n){
-    AudioPlayer s;
-    if (n<narrations.length) {
-      s= narrations[n];
-    } else {
-      s= levelNarrations.get(n-narrations.length);
-    }
-
-    if (s.isPlaying()) {
-      s.pause();
-      return;
-    }
-  }
+  abstract public void stopNarration(int n);
   
   /**Unload all registerd level sounds and narrations. Removing them from the cashe allowing them to be grabage collected.<br>
-  Also runs the grabage collector afterwards
   */
-  public void dumpLS() {//dump level sounds and allow them to be garbage collected
-    //for (int i=0; i<levelSounds.size(); i++) {//go through the level sounds
-    //  //levelSounds.get(i).removeFromCache();
-    //}
-    //for(int i=0;i<levelNarrations.size();i++){//go through the level narrations
-    //  levelNarrations.get(i).removeFromCache();
-    //}
-    //reset both of the array
-    levelSounds = new ArrayList<>();
-    levelNarrations = new ArrayList<>();
-    System.gc();//run garbage collection to remove old unloaded sound files from memory
+  public void dumpLS(){}
+  
+  /**Get the current instance of the sound handler
+  @return The exsisting sound handler
+  */
+  public static SoundHandler getInstance(){
+    return instance;
   }
 
   //===============================BUILDER===============================
@@ -420,11 +202,25 @@ public class SoundHandler extends Thread {
       window=a;
       musicPaths.add(new ArrayList<String>());
     }
-    PApplet window;
+    /**The parent window
+    */
+    private PApplet window;
+    /**The file paths for all the music files
+    */
     private ArrayList<ArrayList<String>> musicPaths=new ArrayList<>();
+    /**The file paths for all the sounds
+    */
     private ArrayList<String> soundPaths=new ArrayList<>();
+    /**The file paths for all the narrations
+    */
     private ArrayList<String> narrationPaths = new ArrayList<>();
+    /**the number of music tracks (not number of songs)
+    */
     private int numMusicTracks=1;
+    /**The current backend factory
+    */
+    private SoundHandlerFactory factory = backends.get("processing");//default to processing (linux should default to minim)
+    
     /**Add a music file to the builder
     @param path The path of the sound file
     @param track The track to put this song in
@@ -433,6 +229,9 @@ public class SoundHandler extends Thread {
     public Builder addMusic(String path, int track) {
       if (track>=numMusicTracks||track<0)
         throw new RuntimeException("invalid music track number "+track);
+      if(path.endsWith(".wav")){
+        Util.validateWavFileBitRate(path);
+      }
       musicPaths.get(track).add(path);
       return this;
     }
@@ -441,6 +240,9 @@ public class SoundHandler extends Thread {
     @return this
     */
     public Builder addSound(String path) {
+      if(path.endsWith(".wav")){
+        Util.validateWavFileBitRate(path);
+      }
       soundPaths.add(path);
       return this;
     }
@@ -450,6 +252,9 @@ public class SoundHandler extends Thread {
     @return this
     */
     public Builder addNarration(String path,int[] narrationIdCallBack){
+      if(path.endsWith(".wav")){
+        Util.validateWavFileBitRate(path);
+      }
       if(narrationIdCallBack != null && narrationIdCallBack.length >0){
         narrationIdCallBack[0] = narrationPaths.size();
       }
@@ -472,11 +277,27 @@ public class SoundHandler extends Thread {
       return this;
     }
     /**Get the number of tracks in this builder
+    @return The number of music tracks this builder has right now
     */
     public int getNumTracks() {
       return numMusicTracks;
     }
-    /**Build the sound handler from the provided information\
+    
+    /**Set the backend that should be used for the sound handler
+    @param requestedBackEnd The name of the back end that should be used
+    @return this
+    */
+    public Builder setBackend(String requestedBackEnd){
+      SoundHandlerFactory newBackend = backends.get(requestedBackEnd);
+      if(newBackend != null){
+        factory = newBackend;
+      } else {
+        throw new RuntimeException("Unknown Sound Backend: "+requestedBackEnd);
+      }
+      return this;
+    }
+    
+    /**Build the sound handler from the provided information
     @return The new sound hander object
     */
     public SoundHandler build() {
@@ -487,7 +308,21 @@ public class SoundHandler extends Thread {
         music[i]=musicPaths.get(i).toArray(new String[]{});
       }
 
-      return new SoundHandler(music, sounds, narrations, window);
+      return factory.create(music, sounds, narrations, window);
     }
+  } // end of builder
+  
+  /**Interface used to dynamicaly create sound handler backend varients 
+  */
+  public interface SoundHandlerFactory{
+    /**Create a new sound handler with the given music tracks and global sound and narration files.<br>
+    Handles the porcess of actually loading the sound files
+    @param musicFiles A 2D array of file paths to the muisc files for each track
+    @param soundsFiles An array of file paths to the sound files
+    @param narrationFiles An array of file paths to the narration files
+    @param X A reffence to the surface the sounds will be played from
+    @return A new instance of the requested sound handler backend 
+    */
+    SoundHandler create(String[][] musicFiles, String[] soundsFiles, String[] narrationFiles,PApplet X);
   }
 }

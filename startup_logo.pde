@@ -1,23 +1,66 @@
 //start of startup_logo.pde
 
 //various global vars related to the startup logo
-int ptsW, ptsH;
+/**Startup logo variable
+*/
+int ptsW;
+/**Startup logo variable
+*/
+int ptsH;
 
+
+/**Startup logo variable
+*/
 PImage img;//!!!!!!! prbly should not have this here, or named that
 
+/**Startup logo variable
+*/
 int numPointsW;
+/**Startup logo variable
+*/
 int numPointsH_2pi;
+/**Startup logo variable
+*/
 int numPointsH;
 
+/**Startup logo variable
+*/
 float[] coorX;
+/**Startup logo variable
+*/
 float[] coorY;
+/**Startup logo variable
+*/
 float[] coorZ;
+/**Startup logo variable
+*/
 float[] multXZ;
-float logorx=-75, logory=-180, logorz=0, start_wate=0;//logo rotation info
+/**Startup logo variable
+*/
+float logorx=-75;
+/**Startup logo variable
+*/
+float logory=-180;
+/**Startup logo variable
+*/
+float logorz=0;
+/**Startup logo variable
+*/
+float start_wate=0;//logo rotation info
 
-boolean skipFrameInumeration = true;//used to not consiter a frame as time passed if that frame prbly took too long
-int startupMillisTimer =0,prevstartupMillis=0;
+/**Startup logo variable. Used to not consiter a frame as time passed if that frame prbly took too long
+*/
+boolean skipFrameInumeration = true;
+/**Startup logo variable
+*/
+int startupMillisTimer =0;
+/**Startup logo variable
+*/
+int prevstartupMillis=0;
 
+
+/**Startup logo variable
+*/
 PShape CBiSphere;
 /**Render the statrup logo
 @param controllCamera If this function should controll the position of the camera
@@ -38,13 +81,19 @@ void drawlogo(boolean controllCamera, boolean setBackground) {
     startupMillisTimer = 0;
   }
   
+  float ratio = (float)width/height;
+    ratio = 1.7777777778 / ratio;
+  
   if (logorx<0) { //if the logo has not rotated all the way yet
     logorx+=(startupMillisTimer/1000.0)*25;//increase its rotation by an ammount based on how long it took to render the last frame
   } else {
     //if the logo has rotated all the way
     fill(#03FA0C);
     
-    logoText.draw();//draw the text under the logo
+    textSize(100);
+    textAlign(CENTER,CENTER);
+    //draw the text under the logo
+    text("GAMES",width/2,height/2+300*ratio);
     //it might be a good idea to check and make sure this scales properly
     start_wate+=startupMillisTimer/1000.0; // add to the logo waiting timer, usually there is no loading gogin on so we just wait to make thing more interesting
   }

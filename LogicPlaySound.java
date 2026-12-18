@@ -13,7 +13,6 @@ public class LogicPlaySound extends LogicComponent implements Configurable{
   */
   public LogicPlaySound(LogicCompoentnPlacementContext context) {
     super(context.getX(), context.getY(), "play sound", context.getLogicBoard());
-    button.setText("  play sound ");
   }
   /**Create a new play sound component from saved json data
   @param data The saved json data
@@ -21,6 +20,10 @@ public class LogicPlaySound extends LogicComponent implements Configurable{
   public LogicPlaySound(JSONObject data) {
     super(data.getFloat("x"), data.getFloat("y"), "play sound", data.getJSONArray("connections"));
     soundKey=data.getString("sound key");
+  }
+  @Override
+  protected void commonInit(float uiScale, PGraphics render){
+    super.commonInit(uiScale,render);
     button.setText("  play sound: "+soundKey+" ");
   }
   /**Create a play sound component from serialized binarry data
@@ -33,34 +36,35 @@ public class LogicPlaySound extends LogicComponent implements Configurable{
   
   /**The function where the logic/functionality of this component is execuated
   */
-  public void tick() {
+  @Override
+  public void tick(LogicComponentTickingContext context) {
     try {
-      StageSound sound = source.level.sounds.get(soundKey);
+      StageSound sound = context.getStageSound(soundKey);
       if(sound.isNarration){
-        boolean isPlaying = source.soundHandler.isNarrationPlaying(sound.sound);
+        boolean isPlaying = SoundHandler.getInstance().isNarrationPlaying(sound.sound);
         if (inputTerminal1) {//if the play terminal is high then  play the sound if it is not playing
           if (!(isPlaying)) {
-            source.soundHandler.playNarration(sound.sound);
+            SoundHandler.getInstance().playNarration(sound.sound);
           }
         }
         if (inputTerminal2) {//if the stop terminal is high then stop the sound if it is playing
           if ((isPlaying)) {
-            source.soundHandler.stopNarration(sound.sound);
+            SoundHandler.getInstance().stopNarration(sound.sound);
           }
         }
         
         outputTerminal = isPlaying;
       }else{
-        boolean isPlaying = source.soundHandler.isPlaying(sound.sound)||source.soundHandler.isInQueue(sound.sound);
+        boolean isPlaying = SoundHandler.getInstance().isPlaying(sound.sound)|| SoundHandler.getInstance().isInQueue(sound.sound);
         if (inputTerminal1) {//if the play terminal is high then  play the sound if it is not playing
           if (!(isPlaying)) {
-            source.soundHandler.addToQueue(sound.sound);
+            SoundHandler.getInstance().addToQueue(sound.sound);
           }
         }
         if (inputTerminal2) {//if the stop terminal is high then stop the sound if it is playing
   
           if ((isPlaying)) {
-            source.soundHandler.cancleSound(sound.sound);
+            SoundHandler.getInstance().cancleSound(sound.sound);
           }
         }
         
@@ -80,15 +84,19 @@ public class LogicPlaySound extends LogicComponent implements Configurable{
   }
   /**renders the logic component a long with its I/O terminals
   */
-  public void draw() {
-    super.draw();
-    source.fill(0);
-    source.textSize(15*source.Scale);
-    source.textAlign(PConstants.LEFT, PConstants.CENTER);
-    source.text("play", (x+5-source.camPos)*source.Scale, (y+16-source.camPosY)*source.Scale);
-    source.text("stop", (x+5-source.camPos)*source.Scale, (y+56-source.camPosY)*source.Scale);
-    source.textAlign(PConstants.RIGHT, PConstants.CENTER);
-    source.text("playing", (x+97-source.camPos)*source.Scale, (y+16-source.camPosY)*source.Scale);
+  @Override
+  public void draw(LogicComponentRenderContext context) {
+    super.draw(context);
+    context.render.fill(0);
+    context.render.textSize(context.scale(15));
+    context.render.textAlign(PConstants.LEFT, PConstants.CENTER);
+    PVector playPos = context.scaleCoord(x+5,y+16);
+    context.render.text("play", playPos.x, playPos.y);
+    PVector stopPos = context.scaleCoord(x+5,y+56);
+    context.render.text("stop", stopPos.x, stopPos.y);
+    context.render.textAlign(PConstants.RIGHT, PConstants.CENTER);
+    PVector playerPos = context.scaleCoord(x+97, y+16);
+    context.render.text("playing", playerPos.x, playerPos.y);
   }
   
   /**Convert this component to a byte representation that can be sent over the network or saved to a file.<br>

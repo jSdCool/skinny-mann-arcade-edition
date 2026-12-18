@@ -65,31 +65,32 @@ public class Coin extends StageComponent {//ground component
 
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
     boolean collected;
-    if (source.editingBlueprint) {//if in a blueprint it will not be collected
+    if (context.isEditingBlueprint()) {//if in a blueprint it will not be collected
       collected=false;
     } else {//get the collection status
-      if (source.coins.size()==0)
+      if (context.coins().size()==0)
         collected=false;
       else
-        collected=source.coins.get(coinId);
+        collected=context.coins().get(coinId);
     }
     //get the camera adjusted position
-    float x2=(x+group.xOffset)-source.drawCamPosX;
+    float x2=(x+group.xOffset)-context.cameraX();
+    float scale = context.scale();
     if (!collected) {//if it has not been collected then 
-      source.drawCoin(source.Scale*x2, source.Scale*((y+group.yOffset)+source.drawCamPosY), source.Scale*3,render);//draw the coin
-      Collider2D playerHitBox = source.players[source.currentPlayer].getHitBox2D(0,0);//check if the player is colliding with the coin
-      if (!source.selectingBlueprint && source.collisionDetection.collide2D(playerHitBox,new CircleCollider(new PVector(x,y),14))) {
-        source.coins.set(coinId, true);//set the coin to collected
-        source.coinCount++;
-        if(!source.levelCreator){//if not in the level creator then increasse the coins collected stats
-          source.stats.incrementCollectedCoins();
+      Assets.drawCoin(scale*x2, scale*((y+group.yOffset)+context.cameraY()), context.scale(3),context.getRender());//draw the coin
+      Collider2D playerHitBox = context.get2DPlayerHitbox();//check if the player is colliding with the coin
+      if (!context.isSelcetingBlueprint() && CollisionDetection.collide2D(playerHitBox,new CircleCollider(new PVector(x,y),14))) {
+        context.coins().set(coinId, true);//set the coin to collected
+        context.incrementCoins();
+        if(!context.inLevelCreator()){//if not in the level creator then increasse the coins collected stats
+          StatisticManager.getInstace().incrementCollectedCoins();
         }
       }
     }
@@ -97,36 +98,36 @@ public class Coin extends StageComponent {//ground component
 
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw3D(PGraphics render) {
-    Group group=getGroup();
+  public void draw3D(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
     boolean collected;
-    if (source.editingBlueprint) {//if in a blueprint it will not be collected
+    if (context.isEditingBlueprint()) {//if in a blueprint it will not be collected
       collected=false;
     } else {//get the collected status
-      if (source.coins.size()==0)
+      if (context.coins().size()==0)
         collected=false;
       else
-        collected=source.coins.get(coinId);
+        collected=context.coins().get(coinId);
     }
 
     if (!collected) {//if the coin has not been collected
       //rendder the coin
-      render.translate((x+group.xOffset), (y+group.yOffset), (z+group.zOffset));
-      render.rotateY(source.radians(source.coinRotation));
-      render.shape(source.coin3D);
-      render.rotateY(source.radians(-source.coinRotation));
-      render.translate(-(x+group.xOffset), -(y+group.yOffset), -(z+group.zOffset));
+      context.render.translate((x+group.xOffset), (y+group.yOffset), (z+group.zOffset));
+      context.render.rotateY(PApplet.radians(context.getCoinRotation()));
+      context.render.shape(Assets.coin3D);//TODO place 3d modle in a better location
+      context.render.rotateY(PApplet.radians(-context.getCoinRotation()));
+      context.render.translate(-(x+group.xOffset), -(y+group.yOffset), -(z+group.zOffset));
       //ckeck if the player is colliding with the coin
-      Collider3D playerHitBox = source.players[source.currentPlayer].getHitBox3D(0,0,0);
-      if (!source.selectingBlueprint && source.collisionDetection.collide3D(playerHitBox, new SphereCollider(new PVector(x,y,z),14))) {
-        source.coins.set(coinId, true);//set the coin to selected
-        source.coinCount++;
-        if(!source.levelCreator){//if not in the level crator, increase the coins collected stat
-          source.stats.incrementCollectedCoins();
+      Collider3D playerHitBox = context.get3DPlayerHitbox();
+      if (!context.isSelcetingBlueprint() &&  CollisionDetection.collide3D(playerHitBox, new SphereCollider(new PVector(x,y,z),14))) {
+        context.coins().set(coinId, true);//set the coin to collected
+        context.incrementCoins();
+        if(!context.inLevelCreator()){//if not in the level creator then increasse the coins collected stats
+          StatisticManager.getInstace().incrementCollectedCoins();
         }
       }
     }
@@ -138,8 +139,9 @@ public class Coin extends StageComponent {//ground component
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -156,8 +158,9 @@ public class Coin extends StageComponent {//ground component
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, float z, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, float z, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -171,13 +174,15 @@ public class Coin extends StageComponent {//ground component
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D(){ 
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){ 
     return null;
   }
   

@@ -18,6 +18,7 @@
   },
   {
     "link Index": 1,
+    "linkZ": 0,
     "x": 122,
     "y": 288,
     "type": "interdimentional Portal",
@@ -919,6 +920,7 @@
   },
   {
     "link Index": 3,
+    "linkZ": 0,
     "x": 9502,
     "y": 119,
     "type": "interdimentional Portal",

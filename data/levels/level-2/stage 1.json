@@ -546,6 +546,7 @@
   },
   {
     "link Index": 2,
+    "linkZ": 0,
     "x": 7179,
     "y": 574,
     "type": "interdimentional Portal",
@@ -847,6 +848,7 @@
   },
   {
     "link Index": 3,
+    "linkZ": 0,
     "x": 14950,
     "y": 507,
     "type": "interdimentional Portal",

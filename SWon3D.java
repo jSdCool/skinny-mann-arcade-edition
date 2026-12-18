@@ -56,32 +56,36 @@ public class SWon3D extends StageComponent {
   }
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
+    if (!group.visable) {
       return;
-    source.draw3DSwitch1(((x+group.xOffset)-source.drawCamPosX), ((y+group.yOffset)+source.drawCamPosY), source.Scale,render);
-    Collider2D playerHitBox = source.players[source.currentPlayer].getHitBox2D(0,0);
-    if (source.collisionDetection.collide2D(playerHitBox,Collider2D.createRectHitbox(x+group.xOffset-10,y+group.yOffset-10,20,10))) {
-      source.players[source.currentPlayer].z=z;
-      source.e3DMode=true;
-      source.gmillis=source.millis()+1200;
-      if(!source.levelCreator){
-        source.stats.incrementActivated3D();
+    }
+    PVector pos = context.scaleCoord(x+group.xOffset,y+group.yOffset);
+    Assets.draw3DSwitch1(pos.x, pos.y, context.scale,context.render);
+    Collider2D playerHitBox = context.get2DPlayerHitbox();
+    if (CollisionDetection.collide2D(playerHitBox,Collider2D.createRectHitbox(x+group.xOffset-10,y+group.yOffset-10,20,10))) {
+      context.setPlayerZpos(z);
+      context.set3DMode(true);
+      context.glitchEffect(1200);
+      if(!context.inLevelCreator()){
+        StatisticManager.getInstace().incrementActivated3D();
       }
     }
   }
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw3D(PGraphics render) {
-    Group group=getGroup();
+  @Override
+  public void draw3D(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
     if (!group.visable)
       return;
-    source.draw3DSwitch1((x+group.xOffset), (y+group.yOffset), (z+group.zOffset), source.Scale,render);
+    Assets.draw3DSwitch1((x+group.xOffset), (y+group.yOffset), (z+group.zOffset), 0,context.render);
   }
   /**used for mouse click detecteion
   @param x The x position of the mouse
@@ -89,8 +93,9 @@ public class SWon3D extends StageComponent {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -107,8 +112,9 @@ public class SWon3D extends StageComponent {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, float z, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, float z, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
@@ -121,13 +127,15 @@ public class SWon3D extends StageComponent {
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D(){ 
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){ 
     return null;
   }
   

@@ -49,24 +49,26 @@ public class WritableSign extends StageComponent implements Configurable {
 
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
+    if (!group.visable) {
       return;
-    source.drawSign(source.Scale*((x+group.xOffset)-source.drawCamPosX), source.Scale*((y+group.yOffset)+source.drawCamPosY), source.Scale,render);
+    }
+    PVector pos = context.scaleCoord(x+group.xOffset, y+group.yOffset);
+    Assets.drawSign(pos.x, pos.y, context.scale(),context.render);
 
-    Collider2D playerHitBox = source.players[source.currentPlayer].getHitBox2D(0,0);
+    Collider2D playerHitBox = context.get2DPlayerHitbox();
     if (CollisionDetection.collide2D(playerHitBox,Collider2D.createRectHitbox(x-35,y-40,70,40))) {//display the press e message to the player
-      source.displayText="Press B";
-      source.displayTextUntill=source.millis()+100;
+      context.displayText("Press B",100);
 
-      if (source.E_pressed) {
-        source.E_pressed=false;
-        source.viewingItemContents=true;
-        if(!source.levelCreator){
-          source.stats.incrementSignsRead();
+      if (context.usePressed()) {
+        context.resetUsedPressed();
+        context.setViewingItemContent(true);
+        if(!context.inLevelCreator()){
+          StatisticManager.getInstace().incrementSignsRead();
         }
       }
     }
@@ -74,23 +76,24 @@ public class WritableSign extends StageComponent implements Configurable {
   
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw3D(PGraphics render) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public void draw3D(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
+    if (!group.visable){
       return;
-    source.drawSign((x+group.xOffset), (y+group.yOffset), (z+group.zOffset), source.Scale,render);
+    }
+    Assets.drawSign((x+group.xOffset), (y+group.yOffset), (z+group.zOffset), 0,context.render);
 
-     Collider3D playerHitBox = source.players[source.currentPlayer].getHitBox3D(0,0,0);
+     Collider3D playerHitBox = context.get3DPlayerHitbox();
     if (CollisionDetection.collide3D(playerHitBox,Collider3D.createBoxHitBox(x-35,y-40,z-20,70,40,40))) {
-      source.displayText="Press B";
-      source.displayTextUntill=source.millis()+100;
-      if (source.E_pressed) {
-        source.E_pressed=false;
-        source.viewingItemContents=true;
-        if(!source.levelCreator){
-          source.stats.incrementSignsRead();
+      context.displayText("Press B",100);
+      if (context.usePressed()) {
+        context.resetUsedPressed();
+        context.setViewingItemContent(true);
+        if(!context.inLevelCreator()){
+          StatisticManager.getInstace().incrementSignsRead();
         }
       }
     }
@@ -102,10 +105,12 @@ public class WritableSign extends StageComponent implements Configurable {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
+    if (!group.visable){
       return false;
+    }
     if (c) {
       if (x >= ((this.x+group.xOffset))-35 && x <= ((this.x+group.xOffset)) + 35 && y >= ((this.y+group.yOffset)) - 65 && y <= (this.y+group.yOffset)) {
         return true;
@@ -121,10 +126,12 @@ public class WritableSign extends StageComponent implements Configurable {
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, float z, boolean c) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public boolean colide(float x, float y, float z, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
+    if (!group.visable){
       return false;
+    }
     if (c) {
       if (x >= ((this.x+group.xOffset))-35 && x <= ((this.x+group.xOffset)) + 35 && y >= ((this.y+group.yOffset)) - 65 && y <= (this.y+group.yOffset) && z >= ((this.z+group.yOffset)) - 5 && z <= (this.z+group.zOffset)+5) {
         return true;
@@ -153,13 +160,15 @@ public class WritableSign extends StageComponent implements Configurable {
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D(){ 
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   

@@ -15,6 +15,9 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
   PVector verticies2D[] = new PVector[]{new PVector(),new PVector(),new PVector(),new PVector(),new PVector(),new PVector()};//6 long
   PVector center = new PVector();
   PVector prevoursGroupPos = new PVector();
+  /**a group cached for vertext position generation
+  */
+  private Group groupCache = new Group();
   
   private final PVector F_XNORM = new PVector(1,0,0), F_YNORM = new PVector(0,1,0), F_ZNORM = new PVector(0,0,1);
   //end of rotation vars
@@ -102,13 +105,15 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
   }
   /**Render the 2D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw(PGraphics render) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public void draw(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
+    if (!group.visable){
       return;
-    
+    }
+    groupCache = group;
     //if the group has been modified then recalculate the verticies
     if(group.xOffset != prevoursGroupPos.x || group.yOffset!=prevoursGroupPos.y || group.zOffset!=prevoursGroupPos.z){
       updateVerticies();
@@ -117,33 +122,37 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
       prevoursGroupPos.z = group.zOffset;
     }
     
-    render.fill(ccolor);
+    context.render.fill(ccolor);
     if(!isRotated()){
+      PVector point1 = context.scaleCoord(x+group.xOffset,y+group.yOffset);
+      PVector point2 = context.scaleCoord(dx+group.xOffset,dy+group.yOffset);
       if (direction==0) {
-        render.triangle(source.Scale*((x+group.xOffset)-source.drawCamPosX), source.Scale*((y+group.yOffset)+source.drawCamPosY), source.Scale*((dx+group.xOffset)-source.drawCamPosX), source.Scale*((dy+group.yOffset)+source.drawCamPosY), source.Scale*((dx+group.xOffset)-source.drawCamPosX), source.Scale*((y+group.yOffset)+source.drawCamPosY));
+        context.render.triangle(point1.x, point1.y, point2.x, point2.y, point2.x, point1.y);
       }
       if (direction==1) {
-        render.triangle(source.Scale*((x+group.xOffset)-source.drawCamPosX), source.Scale*((y+group.yOffset)+source.drawCamPosY), source.Scale*((x+group.xOffset)-source.drawCamPosX), source.Scale*((dy+group.yOffset)+source.drawCamPosY), source.Scale*((dx+group.xOffset)-source.drawCamPosX), source.Scale*((y+group.yOffset)+source.drawCamPosY));
+        context.render.triangle(point1.x, point1.y, point1.x, point2.y, point2.x, point1.y);
       }
       if (direction==2) {
-        render.triangle(source.Scale*((x+group.xOffset)-source.drawCamPosX), source.Scale*((y+group.yOffset)+source.drawCamPosY), source.Scale*((dx+group.xOffset)-source.drawCamPosX), source.Scale*((dy+group.yOffset)+source.drawCamPosY), source.Scale*((x+group.xOffset)-source.drawCamPosX), source.Scale*((dy+group.yOffset)+source.drawCamPosY));
+        context.render.triangle(point1.x, point1.y, point2.x, point2.y, point1.x, point2.y);
       }
       if (direction==3) {
-        render.triangle(source.Scale*((x+group.xOffset)-source.drawCamPosX), source.Scale*((dy+group.yOffset)+source.drawCamPosY), source.Scale*((dx+group.xOffset)-source.drawCamPosX), source.Scale*((dy+group.yOffset)+source.drawCamPosY), source.Scale*((dx+group.xOffset)-source.drawCamPosX), source.Scale*((y+group.yOffset)+source.drawCamPosY));
+        context.render.triangle(point1.x, point2.y, point2.x, point2.y, point2.x, point1.y);
       }
     }else{
-      verts2Tri(render,verticies2D,-source.drawCamPosX,source.drawCamPosY,source.Scale);
+      verts2Tri(context.render,verticies2D,-context.cameraX(),context.cameraY(),context.scale());
     }
   }
   /**Render the 3D representation of this component.<br>
   NOTE: this method may be called more then once per frame
-  @param render The surface to draw to
+  @param context The the context for the render
   */
-  public void draw3D(PGraphics render) {
-    Group group=getGroup();
-    if (!group.visable)
+  @Override
+  public void draw3D(StageComponentRenderContext context) {
+    Group group=getGroup(context.getGroupProvider());
+    if (!group.visable){
       return;
-    
+    }
+    groupCache = group;
     //if the group has been modified then recalculate the verticies
     if(group.xOffset != prevoursGroupPos.x || group.yOffset!=prevoursGroupPos.y || group.zOffset!=prevoursGroupPos.z){
       updateVerticies();
@@ -151,8 +160,8 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
       prevoursGroupPos.y = group.yOffset;
       prevoursGroupPos.z = group.zOffset;
     }
-    render.fill(ccolor);
-    verts2Tri(render,verticies,0,0,1);
+    context.render.fill(ccolor);
+    verts2Tri(context.render,verticies,0,0,1);
   }
   /**used for mouse click detecteion
   @param x The x position of the mouse
@@ -160,12 +169,13 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
     if (c) {
-      Collider2D hv = collide2Dimplm();
+      Collider2D hv = collide2Dimplm(groupProvider);
       Collider2D mp = new Collider2D(new PVector[]{new PVector(x-0.5f,y-0.5f),new PVector(x+0.5f,y-0.5f),new PVector(x+0.5f,y+0.5f),new PVector(x-0.5f,y+0.5f)});
       if (CollisionDetection.collide2D(hv,mp)) {
         return true;
@@ -181,8 +191,9 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
   @param c Check colliding with hitbox reghuardless of if the compoennt normally has collision during gameplay
   @return true if a collision is occoring
   */
-  public boolean colide(float x, float y,float z, boolean c) {
-    Group group=getGroup();
+  @Override
+  public boolean colide(float x, float y,float z, boolean c,ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
       return false;
      Collider3D hv =new Collider3D(verticies);
@@ -197,15 +208,16 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
   /**Get the 2D collision box for entitiy collisions
   @return 2D hitbox for this component or null for none
   */
-  public Collider2D getCollider2D(){
+  @Override
+  public Collider2D getCollider2D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     return null;
   }
   /**Implmentation of creating the 2D collider
   @return The 2D hitbox of this object
   */
-  private Collider2D collide2Dimplm(){
+  private Collider2D collide2Dimplm(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider){
     if(!isRotated3D()){
-      Group group=getGroup();
+      Group group=getGroup(groupProvider);
       //draw a non rotated rect
       int rot=direction;
       switch(rot){
@@ -245,8 +257,9 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
   /**Get the 3D collision box for entitiy collisions
   @return 3D hitbox for this component or null for none
   */
-  public Collider3D getCollider3D() {
-    Group group=getGroup();
+  @Override
+  public Collider3D getCollider3D(ContextBase.DynamicProvider<ArrayList<Group>> groupProvider) {
+    Group group=getGroup(groupProvider);
     if (!group.visable)
         return null;
     return new Collider3D(verticies);
@@ -415,7 +428,7 @@ public class HoloTriangle extends StageComponent implements Rotatable,Resizeable
   */
   @Override
   public void updateVerticies(){
-    Group group=getGroup();
+    Group group=groupCache;
     transfomration.reset();
     center.x = getX()+getWidth()/2+group.xOffset;
     center.y = getY()+getHeight()/2+group.yOffset;
