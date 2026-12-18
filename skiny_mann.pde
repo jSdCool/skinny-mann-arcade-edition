@@ -1210,6 +1210,25 @@ void draw() {// the function that is called every frame
     }
 
 
+    //Arcade Edition
+    long now = System.nanoTime();
+    long sinceLast = now - ReadController.lastInputTime;
+    sinceLast /= 1000000;
+    if(sinceLast > 600000){//if it has been more then ten mins since the last input
+      fill(255);
+      rect(width*0.1,height*0.1,width*0.8,height*0.8);
+      fill(0);
+      textAlign(CENTER,CENTER);
+      textSize(50*Scale);
+      text("Are you still there?",width/2,height/2);
+      int displaySeconds = 900-(int)(sinceLast/1000);
+      text(displaySeconds+"", width/2,height/2 + 51*Scale);
+      if(sinceLast > 900000){
+        exit(0);
+      }
+    }
+
+
     disEngageHUDPosition();//turn the HUD things off
   }
   catch(Throwable e) {//cath and display all the fatail errors that occor

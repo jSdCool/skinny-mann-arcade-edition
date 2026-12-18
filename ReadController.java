@@ -3,6 +3,7 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 
 class ReadController{
+  public static long lastInputTime = System.nanoTime();
   static void read(GamePadWrapper gp){
     /* Get the available controllers */
       Controller[] controllers = ControllerEnvironment
@@ -40,10 +41,10 @@ class ReadController{
         
         /* Create an event object for the underlying plugin to populate */
         Event event = new Event();
-        
+        long inputTime = System.nanoTime();
         /* For each object in the queue */
         while (queue.getNextEvent(event)) {
-
+          lastInputTime = inputTime;
           //StringBuffer buffer = new StringBuffer(controllers[i].getName());
           //buffer.append(" at ");
          // buffer.append(event.getNanos()).append(", ");
