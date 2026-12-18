@@ -78,7 +78,11 @@ void stageLevelDraw() {
   () -> {
     coinCount++;
   }, level_complete, (complete) -> {
-    level_complete = complete;
+    if(millis() - startTime > 100){//require 100 milliseconds to have passed before the level can be completed. 
+    //This prevents a race condition where the physics thread loads the level and there for the player is staning on the finish line for 1 frame before they are teleported to the start of the level, 
+    ///giving them an impossible clear time
+      level_complete = complete;
+    }
   }, (end) -> {
     reachedEnd = end;
   }, level.logicBoards.get(level.levelCompleteBoard), soundHandler, level.sounds, (n3D) -> {
@@ -619,7 +623,11 @@ void blueprintEditDraw() {
   () -> {
     coinCount++;
   }, level_complete, (complete) -> {
-    level_complete = complete;
+    if(millis() - startTime > 100){//require 100 milliseconds to have passed before the level can be completed. 
+    //This prevents a race condition where the physics thread loads the level and there for the player is staning on the finish line for 1 frame before they are teleported to the start of the level, 
+    ///giving them an impossible clear time
+      level_complete = complete;
+    }
   }, (end) -> {
     reachedEnd = end;
   }, null, soundHandler, new HashMap<>(), (n3D) -> {
