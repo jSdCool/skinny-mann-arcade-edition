@@ -1,4 +1,4 @@
-import ddf.minim.*;//import the stuffs
+import processing.sound.*;//import the stuffs
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -1940,7 +1940,7 @@ void mouseClicked() {// when you click the mouse
         }//end of multyplayer menu 
 
         if(Menue.equals("level complete")){
-          if(levelCompleteScreenContinue.isMouseOver()){
+          if(levelCompleteScreenContinue.isMouseOver(mouseX,mouseY)){
             menue=true;
             inGame=false;
             Menue="level select";
@@ -5698,7 +5698,7 @@ void populateLeaderBoardVisual(){
 void highScoreMouseClicked(){
   for(int i=0;i<onScreenKeyboardButtons.length;i++){
     for(int j=0;j<onScreenKeyboardButtons[i].length;j++){
-      if(onScreenKeyboardButtons[i][j].isMouseOver()){
+      if(onScreenKeyboardButtons[i][j].isMouseOver(mouseX,mouseY)){
         if(onScreenKeyboardButtons[i][j].getText().length()==1){
           highScoreName.setText(highScoreName.getText()+onScreenKeyboardButtons[i][j].getText());
           if(onScreenKeyboardButtons[1][0].getText().equals("Q")){//if the keyboard is uppercase

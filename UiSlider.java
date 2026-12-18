@@ -56,7 +56,7 @@ public class UiSlider {
     button.draw();//draw the underlying button
     ui.getRender().noStroke();
     if(selected){
-      ui.getSource().fill(255,0,0);
+      ui.getRender().fill(255,0,0);
     }else{
       ui.getRender().fill(strokeColor);
     }
