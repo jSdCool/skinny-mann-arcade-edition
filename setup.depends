@@ -17,7 +17,12 @@ plib {
 
 //this spaace is reserved for use by sub projects like arcade edition
 
-
+lib{
+    package net.java.jinput
+    version 2.0.10
+    jar jinput
+    native natives-all
+}
 // ===================
 // VCS spacing DO NOT EDIT!!
 //
